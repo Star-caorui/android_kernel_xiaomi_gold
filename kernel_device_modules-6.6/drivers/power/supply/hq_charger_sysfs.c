@@ -418,9 +418,12 @@ __ATTR(shipmode_count_reset, 0644, shipmode_count_reset_show, shipmode_count_res
 static ssize_t input_suspend_show(struct device *dev,
 				  struct device_attribute *attr, char *buf)
 {
-	bool enable = false;
+	struct mtk_charger *info = g_desc->info;
+	bool enable;
 
-	enable = g_desc->info->disable_charger;
+	mutex_lock(&info->charger_lock);
+	enable = info->disable_charger;
+	mutex_unlock(&info->charger_lock);
 
 	return sprintf(buf, "%d\n", enable);
 }
@@ -429,6 +432,7 @@ static ssize_t input_suspend_store(struct device *dev,
 				   struct device_attribute *attr,
 				   const char *buf, size_t count)
 {
+	struct mtk_charger *info = g_desc->info;
 	bool enable = false;
 	union power_supply_propval val;
 	int i, ret;
@@ -438,36 +442,46 @@ static ssize_t input_suspend_store(struct device *dev,
 		return -EINVAL;
 	}
 
-	val.intval = enable;
-	/* set disable charger value(1: disabel charger thread, 0: enable charger thread) */
-	g_desc->info->disable_charger = enable;
+	mutex_lock(&info->charger_lock);
 
-	/* set battery icon */
-	ret = power_supply_set_property(g_desc->info->chg_psy,
+	/* Stop old algorithms before restoring the charging hardware. */
+	if (!enable)
+		for (i = 0; i < MAX_ALG_NO; i++)
+			chg_alg_stop_algo(info->alg[i]);
+
+	val.intval = enable;
+	ret = power_supply_set_property(info->chg_psy,
 					POWER_SUPPLY_PROP_STATUS, &val);
 	if (ret) {
 		sysfs_err("set charger enable fail(%d)\n", ret);
-		return ret;
+		goto out;
 	}
 
-	/* set power path & wake up charger */
-	ret = power_supply_set_property(g_desc->info->psy1,
+	ret = power_supply_set_property(info->psy1,
 					POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT,
 					&val);
 	if (ret) {
 		sysfs_err("set power path fail(%d)\n", ret);
-		return ret;
+		/* Undo the first step so the charger matches disable_charger. */
+		val.intval = !enable;
+		if (power_supply_set_property(info->chg_psy,
+					      POWER_SUPPLY_PROP_STATUS, &val))
+			sysfs_err("restore charger enable fail\n");
+		goto out;
 	}
 
-	/* reset the fast charging algorithms on suspend, stop them on resume */
 	if (enable)
-		mtk_chg_alg_notify_call(g_desc->info, EVT_HARDRESET, 0);
-	else
-		for (i = 0; i < MAX_ALG_NO; i++)
-			chg_alg_stop_algo(g_desc->info->alg[i]);
+		mtk_chg_alg_notify_call(info, EVT_HARDRESET, 0);
 
-	/* notifier to mtk battery */
-	power_supply_changed(g_desc->info->psy1);
+	/* Keep the previous state on failure so userspace can retry. */
+	info->disable_charger = enable;
+out:
+	mutex_unlock(&info->charger_lock);
+	_wake_up_charger(info);
+	power_supply_changed(info->psy1);
+
+	if (ret)
+		return ret;
 
 	return count;
 }
