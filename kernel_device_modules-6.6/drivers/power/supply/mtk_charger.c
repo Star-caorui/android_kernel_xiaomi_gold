@@ -3886,7 +3886,6 @@ static int mtk_charger_enable_power_path(struct mtk_charger *info,
 	}
 
 	mutex_lock(&info->pp_lock[idx]);
-	info->enable_pp[idx] = en;
 
 	if (info->force_disable_pp[idx])
 		goto out;
@@ -3904,6 +3903,8 @@ static int mtk_charger_enable_power_path(struct mtk_charger *info,
 	pr_info("%s: enable power path = %d\n", __func__, en);
 	ret = charger_dev_enable_powerpath(chg_dev, en);
 out:
+	if (!ret)
+		info->enable_pp[idx] = en;
 	mutex_unlock(&info->pp_lock[idx]);
 	return ret;
 }
@@ -3951,7 +3952,7 @@ static int psy_charger_set_property(struct power_supply *psy,
 			const union power_supply_propval *val)
 {
 	struct mtk_charger *info;
-	int idx;
+	int idx, ret;
 	chr_err("%s: prop:%d %d\n", __func__, psp, val->intval);
 
 	info = (struct mtk_charger *)power_supply_get_drvdata(psy);
@@ -4002,10 +4003,9 @@ static int psy_charger_set_property(struct power_supply *psy,
 		}
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
-		if (val->intval > 0)
-			mtk_charger_enable_power_path(info, idx, false);
-		else
-			mtk_charger_enable_power_path(info, idx, true);
+		ret = mtk_charger_enable_power_path(info, idx, val->intval <= 0);
+		if (ret)
+			return ret;
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX:
 		if (val->intval > 0)
