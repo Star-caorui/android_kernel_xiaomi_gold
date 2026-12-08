@@ -8,22 +8,22 @@
   <project name="LineageOS/android_kernel_build_bazel_mgk_rules" path="build/bazel_mgk_rules" remote="github" revision="d176df0efa9313cbad2d9002ce86fb77b4ea1f76" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" sync-c="true">
     <linkfile src="kleaf/bazel.WORKSPACE" dest="WORKSPACE"/>
   </project>
-  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="849db7a02b144992388c3fd64cad7312ad3d3f57" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" sync-c="true">
+  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="57e6aeff34c12d710dfc3c23b2465248db02ae78" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" sync-c="true">
     <linkfile src="kernel_device_modules-6.6" dest="kernel_device_modules-6.6"/>
     <linkfile src="vendor/mediatek/kernel_modules" dest="vendor/mediatek/kernel_modules"/>
     <linkfile src="vendor/huaqin/kernel_modules" dest="vendor/huaqin/kernel_modules"/>
     <linkfile src="kernel_device_modules-6.6/build.config.gold" dest="build.config"/>
     <linkfile src="kernel_device_modules-6.6/build_mgk_64_k66.sh" dest="build_kernel_device_modules.sh"/>
   </project>
-  <project name="Star-caorui/android_kernel_xiaomi_gold_manifest" path="manifest" remote="github" revision="37af10bbd850364efc9a5b6bad8511992bccd2fa" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0">
+  <project name="Star-caorui/android_kernel_xiaomi_gold_manifest" path="manifest" remote="github" revision="bb25af004a15923a87d2d0a76aed7fd1d9835c93" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0">
     <linkfile src="build_mgk_64_k66.sh" dest="build_mgk_64_k66.sh"/>
   </project>
-  <project name="kernel/build" path="build/kernel" revision="81ddfc7c76ff04134389bc93d3eccd078f093839" upstream="main-kernel-build-2024" dest-branch="main-kernel-build-2024" groups="kernel-platform,kernel-platform-66">
+  <project name="kernel/build" path="build/kernel" revision="6f897fc44f44c099b4418c6bef380de348fa2ddd" upstream="main-kernel-build-2024" dest-branch="main-kernel-build-2024" groups="kernel-platform,kernel-platform-66">
     <linkfile src="kleaf/bazel.sh" dest="tools/bazel"/>
     <linkfile src="kleaf/bzlmod/bazel.MODULE.bazel" dest="MODULE.bazel"/>
     <linkfile src="kleaf/bzlmod/bazel.WORKSPACE.bzlmod" dest="WORKSPACE.bzlmod"/>
   </project>
-  <project name="kernel/common" path="kernel-6.6" revision="1a04d7d18c1d8ba591bc372781ddbe5bf49a30f0" upstream="refs/tags/android15-6.6-2026-10_r3" dest-branch="refs/tags/android15-6.6-2026-10_r3" clone-depth="1"/>
+  <project name="kernel/common" path="kernel-6.6" revision="ccb8d316ca7f1c8432316008af2af4c1f1a80632" upstream="refs/tags/android15-6.6-2026-10_r5" dest-branch="refs/tags/android15-6.6-2026-10_r5" clone-depth="1"/>
   <project name="kernel/common-modules/trusty" path="common-modules/trusty" revision="98978dd77173b8b4ce131b29752a882913a9bac3" upstream="main-kernel-build-2024" dest-branch="main-kernel-build-2024"/>
   <project name="kernel/common-modules/virtual-device" path="common-modules/virtual-device" revision="211d96f861e1d6061ecb6bbe6e289ce8bf144290" upstream="android15-6.6" dest-branch="android15-6.6"/>
   <project name="kernel/common-modules/wonder" path="common-modules/wonder" revision="f6b4681a67b1d885b5d424834849aa27eaf2f0cd" upstream="android15-6.6" dest-branch="android15-6.6"/>
