@@ -1213,6 +1213,7 @@ static int pe50_set_dvchg_protection(struct pe50_algo_info *info)
 	struct pe50_algo_data *data = info->data;
 	struct pe50_algo_desc *desc = info->desc;
 	struct pe50_ta_auth_data *auth_data = &data->ta_auth_data;
+	int acc = 0;
 	u32 ita_lmt, vbusovp, vbusovp_alarm, ibusocp, vbatovp, ibatocp;
 
 	/* VBATOVP ALARM */
@@ -1250,8 +1251,18 @@ static int pe50_set_dvchg_protection(struct pe50_algo_info *info)
 		}
 	}
 
-	/* IBUSOCP */
-	ibusocp = pe50_get_dvchg_ibusocp(info, ita_lmt);
+	/*
+	 * IBUSOCP. Not under the current the TA gives now, give or take the
+	 * accuracy of the IBUS reading: when the limit drops (a thermal level,
+	 * JEITA), this runs before the TA is asked for less, and a threshold from
+	 * the new limit alone can sit below the current still flowing. The
+	 * charge pump then trips on IBUS OCP, its current falls to nothing,
+	 * PE5.0 takes that for the end of the charge and stops, and the charger
+	 * starts it again a few seconds later, over and over.
+	 */
+	pe50_hal_get_adc_accuracy(info->alg, DVCHG1, PE50_ADCCHAN_IBUS, &acc);
+	ibusocp = pe50_get_dvchg_ibusocp(info,
+					 max(ita_lmt, data->ita_measure + acc));
 	ret = pe50_hal_set_ibusocp(info->alg, DVCHG1, ibusocp);
 	if (ret < 0) {
 		PE50_ERR("set ibusocp fail(%d)\n", ret);
