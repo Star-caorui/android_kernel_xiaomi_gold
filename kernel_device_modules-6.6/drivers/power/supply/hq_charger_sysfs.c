@@ -418,15 +418,16 @@ __ATTR(shipmode_count_reset, 0644, shipmode_count_reset_show, shipmode_count_res
 static ssize_t input_suspend_show(struct device *dev,
 				  struct device_attribute *attr, char *buf)
 {
-	struct mtk_charger *info = g_desc->info;
-	bool enable;
-
-	mutex_lock(&info->charger_lock);
-	enable = info->disable_charger;
-	mutex_unlock(&info->charger_lock);
-
-	return sprintf(buf, "%d\n", enable);
+	return sprintf(buf, "%d\n", READ_ONCE(g_desc->info->disable_charger));
 }
+
+/*
+ * Serializes input_suspend writers. Not the charger thread's charger_lock: the
+ * thread holds that through a whole charging cycle, and a cycle can wait on a
+ * fast charging algorithm for minutes, so a write (or read) under it hung for
+ * as long, and charging control could not resume charging.
+ */
+static DEFINE_MUTEX(input_suspend_lock);
 
 static ssize_t input_suspend_store(struct device *dev,
 				   struct device_attribute *attr,
@@ -442,7 +443,7 @@ static ssize_t input_suspend_store(struct device *dev,
 		return -EINVAL;
 	}
 
-	mutex_lock(&info->charger_lock);
+	mutex_lock(&input_suspend_lock);
 
 	/* Stop old algorithms before restoring the charging hardware. */
 	if (!enable)
@@ -474,9 +475,9 @@ static ssize_t input_suspend_store(struct device *dev,
 		mtk_chg_alg_notify_call(info, EVT_HARDRESET, 0);
 
 	/* Keep the previous state on failure so userspace can retry. */
-	info->disable_charger = enable;
+	WRITE_ONCE(info->disable_charger, enable);
 out:
-	mutex_unlock(&info->charger_lock);
+	mutex_unlock(&input_suspend_lock);
 	_wake_up_charger(info);
 	power_supply_changed(info->psy1);
 
