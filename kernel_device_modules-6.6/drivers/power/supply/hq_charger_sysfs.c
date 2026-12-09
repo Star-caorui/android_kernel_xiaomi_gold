@@ -422,12 +422,13 @@ static ssize_t input_suspend_show(struct device *dev,
 }
 
 /*
- * Serializes input_suspend writers. Not the charger thread's charger_lock: the
- * thread holds that through a whole charging cycle, and a cycle can wait on a
- * fast charging algorithm for minutes, so a write (or read) under it hung for
- * as long, and charging control could not resume charging.
+ * Serializes the writers of input_suspend and battery_charging_enabled. Not the
+ * charger thread's charger_lock: the thread holds that through a whole charging
+ * cycle, and a cycle can wait on a fast charging algorithm for minutes, so a
+ * write (or read) under it hung for as long, and charging control could not
+ * resume charging.
  */
-static DEFINE_MUTEX(input_suspend_lock);
+static DEFINE_MUTEX(charge_ctl_lock);
 
 static ssize_t input_suspend_store(struct device *dev,
 				   struct device_attribute *attr,
@@ -443,7 +444,7 @@ static ssize_t input_suspend_store(struct device *dev,
 		return -EINVAL;
 	}
 
-	mutex_lock(&input_suspend_lock);
+	mutex_lock(&charge_ctl_lock);
 
 	/* Stop old algorithms before restoring the charging hardware. */
 	if (!enable)
@@ -477,7 +478,7 @@ static ssize_t input_suspend_store(struct device *dev,
 	/* Keep the previous state on failure so userspace can retry. */
 	WRITE_ONCE(info->disable_charger, enable);
 out:
-	mutex_unlock(&input_suspend_lock);
+	mutex_unlock(&charge_ctl_lock);
 	_wake_up_charger(info);
 	power_supply_changed(info->psy1);
 
@@ -490,6 +491,52 @@ out:
 static struct device_attribute input_suspend_attr =
 __ATTR(input_suspend, 0644, input_suspend_show, input_suspend_store);
 /* N17 code for HQ-292525 by tongjiacheng at 20230506 end */
+/*
+ * Whether the battery is charged: 0 stops charging it but keeps the phone
+ * powered from the charger, so a charging limit holds the level instead of
+ * running on battery (input_suspend cuts the input instead). It is the
+ * charger's cmd_discharging, so the charger thread keeps charging off while it
+ * is set, whatever its algorithms do in a cycle that overlaps the write.
+ */
+static ssize_t battery_charging_enabled_show(struct device *dev,
+					     struct device_attribute *attr,
+					     char *buf)
+{
+	return sprintf(buf, "%d\n", !READ_ONCE(g_desc->info->cmd_discharging));
+}
+
+static ssize_t battery_charging_enabled_store(struct device *dev,
+					      struct device_attribute *attr,
+					      const char *buf, size_t count)
+{
+	struct mtk_charger *info = g_desc->info;
+	bool enable;
+
+	if (kstrtobool(buf, &enable)) {
+		sysfs_err("parsing number fail\n");
+		return -EINVAL;
+	}
+
+	mutex_lock(&charge_ctl_lock);
+	WRITE_ONCE(info->cmd_discharging, !enable);
+	/*
+	 * Stop at once. Starting again is left to the charger thread, which
+	 * only does so if nothing else (temperature, input_suspend, a safety
+	 * timer) keeps charging off.
+	 */
+	if (!enable && info->algo.enable_charging)
+		info->algo.enable_charging(info, false);
+	mutex_unlock(&charge_ctl_lock);
+	_wake_up_charger(info);
+	power_supply_changed(info->psy1);
+
+	return count;
+}
+
+static struct device_attribute battery_charging_enabled_attr =
+__ATTR(battery_charging_enabled, 0644, battery_charging_enabled_show,
+       battery_charging_enabled_store);
+
 /* N17 code for HQ-295595 by tongjiacheng at 20230509 start*/
 static ssize_t chip_ok_show(struct device *dev,
 				  struct device_attribute *attr, char *buf)
@@ -650,6 +697,7 @@ static struct attribute *bat_psy_attrs[] = {
 /* N17 code for HQ-292525 by tongjiacheng at 20230506 start */
 	&input_suspend_attr.attr,
 /* N17 code for HQ-292525 by tongjiacheng at 20230506 end */
+	&battery_charging_enabled_attr.attr,
 /* N17 code for HQ-294995 by miaozhichao at 20230525 start */
 	&shipmode_count_reset_attr.attr,
 /* N17 code for HQ-294995 by miaozhichao at 20230525 end */
