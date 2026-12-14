@@ -11,6 +11,9 @@
 # build, once the downloads match their SHA-256 in gki.sha256, as stock takes it: stock's system_dlkm loads what
 # its GKI build's modules.load lists, in that order. For a build gki.sha256 does not list, it prints the
 # lines to put there and stops. Needs curl, sha256sum and python3 on the host.
+#
+# Kleaf could download the build itself, but its downloader on main-kernel-build-2024 fails ("_download_remote_file()
+# missing file_mandatory", 48bda00 on that branch only), so this does it.
 set -euo pipefail
 
 id=$1
