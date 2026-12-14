@@ -8,15 +8,13 @@
   <project name="LineageOS/android_kernel_build_bazel_mgk_rules" path="build/bazel_mgk_rules" remote="github" revision="d176df0efa9313cbad2d9002ce86fb77b4ea1f76" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" sync-c="true">
     <linkfile src="kleaf/bazel.WORKSPACE" dest="WORKSPACE"/>
   </project>
-  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="9c2cbc514abeaeb362359a22874b33fddf12711e" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" sync-c="true">
+  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="ff890871552675dfee5b9a0ff1b0cf3efae97ab2" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0" sync-c="true">
+    <linkfile src="kleaf/build_mgk_64_k66.sh" dest="build_mgk_64_k66.sh"/>
     <linkfile src="kernel_device_modules-6.6" dest="kernel_device_modules-6.6"/>
     <linkfile src="vendor/mediatek/kernel_modules" dest="vendor/mediatek/kernel_modules"/>
     <linkfile src="vendor/huaqin/kernel_modules" dest="vendor/huaqin/kernel_modules"/>
     <linkfile src="kernel_device_modules-6.6/build.config.gold" dest="build.config"/>
     <linkfile src="kernel_device_modules-6.6/build_mgk_64_k66.sh" dest="build_kernel_device_modules.sh"/>
-  </project>
-  <project name="Star-caorui/android_kernel_xiaomi_gold_manifest" path="manifest" remote="github" revision="bb25af004a15923a87d2d0a76aed7fd1d9835c93" upstream="refs/heads/lineage-24.0" dest-branch="refs/heads/lineage-24.0">
-    <linkfile src="build_mgk_64_k66.sh" dest="build_mgk_64_k66.sh"/>
   </project>
   <project name="kernel/build" path="build/kernel" revision="6f897fc44f44c099b4418c6bef380de348fa2ddd" upstream="main-kernel-build-2024" dest-branch="main-kernel-build-2024" groups="kernel-platform,kernel-platform-66">
     <linkfile src="kleaf/bazel.sh" dest="tools/bazel"/>
