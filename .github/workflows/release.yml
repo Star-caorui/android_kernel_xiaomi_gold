@@ -1,6 +1,6 @@
 name: Release
 
-# Builds gold's kernel from the commit this runs on, as LineageOS's build does (the kernel manifest's lineage-24.0,
+# Builds gold's kernel from the commit this runs on, with that commit's kleaf/ (its manifest, default.xml, and
 # build_mgk_64_k66.sh, on the GKI build it names), lays it out as build_kernel would for a device tree to take as
 # prebuilt (the Lay it out step), and commits that to the release branch with a tag. Each step adds a line to the
 # run's summary. Started by hand only.
@@ -17,8 +17,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  MANIFEST: https://github.com/Star-caorui/android_kernel_xiaomi_gold_manifest
-  MANIFEST_BRANCH: lineage-24.0
   # the free runner's root disk, once the preinstalled toolchains we do not use are gone
   W: /home/runner/k
 
@@ -49,7 +47,9 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p $W && cd $W
-          repo init -q -u $MANIFEST -b $MANIFEST_BRANCH --depth=1 --no-use-superproject
+          # kleaf/default.xml of the commit this runs on, as a file: no manifest repository to clone
+          repo init -q --standalone-manifest -u https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/kleaf/default.xml \
+            --depth=1 --no-use-superproject
           repo sync -q -c --no-tags --force-sync -j8
           # the module sources at the commit this runs on, not whatever the branch has by now
           git -C gold fetch -q --depth=1 github $GITHUB_SHA
@@ -61,7 +61,7 @@ jobs:
         run: |
           s=$(date +%s)
           cd $W
-          id=$(sed -n 's/^GKI_BUILD=\([0-9]*\)$/\1/p' manifest/build_mgk_64_k66.sh)
+          id=$(sed -n 's/^GKI_BUILD=\([0-9]*\)$/\1/p' gold/kleaf/build_mgk_64_k66.sh)
           [ -n "$id" ]
           echo "GKI_BUILD=$id" >> $GITHUB_ENV
           ./build_mgk_64_k66.sh
@@ -128,7 +128,7 @@ jobs:
             echo "Built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID from:"
             echo
             echo "  lineage-24.0  $GITHUB_SHA ${src#* }"
-            echo "  manifest      $(git -C $W/.repo/manifests rev-parse HEAD) ($MANIFEST_BRANCH)"
+            echo "  manifest      kleaf/default.xml of that commit"
             echo "  GKI build     $GKI_BUILD"
             echo
             echo "manifest.xml lists every source and tool at the commit the build used."

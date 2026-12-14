@@ -1,6 +1,6 @@
 # gold's device modules: the modules this tree builds with gold's configuration
-# (DEFCONFIG_OVERLAYS mt6833_overlay.config gold.config), as the make build of
-# android_kernel_xiaomi_gold_manifest built them, but for device-apc-common-legacy.ko, which that
+# (DEFCONFIG_OVERLAYS mt6833_overlay.config gold.config), as the make build
+# (verify/build.sh on the OS3.0.5.0.VNQMIXM branch) builds them, but for device-apc-common-legacy.ko, which that
 # build had only because it merged the fragments one at a time, and stock does not ship. With
 # gold.config, mgk_64.bzl takes this list in
 # place of MediaTek's, which names every platform's.
