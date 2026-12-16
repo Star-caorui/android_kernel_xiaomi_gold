@@ -6,5 +6,6 @@
 menu "Xiaomi Misc devices"
 source "$(KCONFIG_EXT_PREFIX)drivers/misc/xiaomi/miev/Kconfig"
 source "$(KCONFIG_EXT_PREFIX)drivers/misc/xiaomi/iorap2/Kconfig"
+source "$(KCONFIG_EXT_PREFIX)drivers/misc/xiaomi/mi_memory/Kconfig"
 endmenu
 

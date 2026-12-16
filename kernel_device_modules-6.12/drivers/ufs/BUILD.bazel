@@ -12,13 +12,13 @@ ddk_headers(
 	name = "headers",
 	hdrs = glob([
 		"**/*.h",
-		"mi_ufs/code/*.h",
+		"mi_ufs/core/*.h",
 		"mi_ufs/host/*.h",
 		"mi_ufs/include/*.h",
 	]),
 	includes = [
 		".",
-		"mi_ufs/code",
+		"mi_ufs/core",
 		"mi_ufs/host",
 		"mi_ufs/include",
 	],
