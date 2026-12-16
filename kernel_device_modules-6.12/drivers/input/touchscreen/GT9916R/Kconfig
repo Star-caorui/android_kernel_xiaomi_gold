@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config TOUCHSCREEN_GT9916R
+	tristate "Goodix GT9916R Berlin touchscreen for gold"
+	default n
+	help
+	  Say Y or M here if you have the Goodix GT9916R touch panel on gold.
