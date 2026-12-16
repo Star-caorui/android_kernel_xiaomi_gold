@@ -5,4 +5,10 @@ if ARM || ARM64
 source "$(KCONFIG_EXT_PREFIX)drivers/cpufreq/Kconfig.arm"
 endif
 
+config MI_CPU_MAX_FREQ
+	tristate "Xiaomi /proc/cpumaxfreq support"
+	default n
+	help
+	  Expose maximum CPU frequency via /proc/cpumaxfreq.
+
 endmenu

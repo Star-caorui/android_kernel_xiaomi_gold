@@ -35,3 +35,10 @@ define_mgk_ddk_ko(
 		"mediatek-cpufreq-hw_fdvfs.h",
     ],
 )
+
+define_mgk_ddk_ko(
+    name = "cpumaxfreq",
+    srcs = [
+        "cpumaxfreq.c",
+    ],
+)
