@@ -657,6 +657,10 @@ struct mtk_panel_params {
 	int aod_delay_enable;
 #endif
 	enum MTK_PANEL_ROTATION rotate;
+#ifdef CONFIG_MI_DISP
+	int err_flag_irq_gpio;
+	int err_flag_irq_flags;
+#endif
 	bool is_support_od;
 	bool is_support_dmr;
 	bool is_support_dbi;
@@ -956,11 +960,20 @@ struct mtk_panel_funcs {
 	int (*set_only_aod_backlight)(struct drm_panel *panel, int doze_brightness);
 	int (*backlight_for_calibration)(struct drm_panel *panel, unsigned int level);
 	int (*set_lhbm_fod)(struct mtk_dsi *dsi, enum local_hbm_state);
+	int (*set_cabc_mode)(void *dsi_drv, dcs_write_gce cb, void *handle, u32 mode);
+	int (*get_cabc_mode)(struct drm_panel *panel, int *mode);
 /*O6 code for HQ-392826 by zhaobeidou at 2024/07/11 start*/
-#ifdef CONFIG_MI_ESD_SUPPORT
+#if defined(CONFIG_MI_ESD_SUPPORT) || defined(CONFIG_MI_DISP_ESD_CHECK)
 	void (*esd_restore_backlight)(struct mtk_dsi *dsi, struct drm_panel *panel);
 #endif
 /*O6 code for HQ-392826 by zhaobeidou at 2024/07/11 end*/
+};
+
+enum ddic_cabc_status {
+	DDIC_CABC_OFF = 0,
+	DDIC_CABC_UI_ON = 1,
+	DDIC_CABC_STILL_ON = 2,
+	DDIC_CABC_MOVIE_ON = 3,
 };
 
 void mtk_panel_init(struct mtk_panel_ctx *ctx);

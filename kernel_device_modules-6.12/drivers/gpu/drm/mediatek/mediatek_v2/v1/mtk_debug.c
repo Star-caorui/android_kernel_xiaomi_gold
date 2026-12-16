@@ -1664,6 +1664,7 @@ int mtk_ddic_dsi_send_cmd_with_lock(struct mtk_ddic_dsi_msg *cmd_msg,
 			blocking);
 	return ret;
 }
+EXPORT_SYMBOL(mtk_ddic_dsi_send_cmd_with_lock);
 #endif /* CONFIG_MI_DISP */
 
 int mtk_ddic_dsi_wait_te_send_cmd(struct mtk_ddic_dsi_msg *cmd_msg,
@@ -1945,6 +1946,7 @@ int mtk_ddic_dsi_read_cmd(struct mtk_ddic_dsi_msg *cmd_msg)
 
 	return ret;
 }
+EXPORT_SYMBOL(mtk_ddic_dsi_read_cmd);
 
 void ddic_dsi_send_cmd_test(unsigned int case_num)
 {
