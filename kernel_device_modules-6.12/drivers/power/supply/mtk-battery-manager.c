@@ -25,10 +25,10 @@
 #include <linux/suspend.h>
 #include <linux/vmalloc.h>
 #include <net/sock.h>
-#include "hq_chg/charger_class/hq_charger_class.h"
 
 #include "mtk_battery.h"
 #include "mtk_gauge.h"
+#include "mtk_charger.h"
 #if IS_ENABLED(CONFIG_MTK_AEE_FEATURE)
 #include <mt-plat/aee.h>
 #endif
@@ -50,7 +50,7 @@ struct mtk_battery_manager *get_mtk_battery_manager(void)
 	struct power_supply *psy;
 
 	if (bm == NULL) {
-		psy = power_supply_get_by_name("bms");
+		psy = power_supply_get_by_name("battery");
 		if (psy == NULL) {
 			pr_err("[%s]psy is not rdy\n", __func__);
 			return NULL;
@@ -108,12 +108,6 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 	//struct shutdown_controller *sdc = &gm->bm->sdc;
 	struct battery_shutdown_unit *sdu = &gm->bm->sdc.bat[gm->id];
 
-	/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 start */
-	gm->charger = charger_find_dev_by_name("primary_chg");
-	if (!gm->charger)
-		pr_debug("failed to master charge device\n");
-	/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 end */
-
 	tmp_duraction.tv_sec = 0;
 	tmp_duraction.tv_nsec = 0;
 
@@ -147,19 +141,14 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 			tmp_duraction = ktime_to_timespec64(duraction);
 			polling++;
 			if (is_single && tmp_duraction.tv_sec >= SHUTDOWN_TIME) {
-				pr_debug("soc zero notify zero percent after %d\n", (int)tmp_duraction.tv_sec);
-				/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 start */
-				//disable otg before shutdown
-				if (gm->charger != NULL)
-					charger_set_otg(gm->charger, false);
-				/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 end */
+				pr_err("soc zero shutdown\n");
+				kernel_power_off();
 				return next_waketime(polling);
 			}
 		} else if (current_soc > 0) {
 			sdu->shutdown_status.is_soc_zero_percent = false;
 		} else {
 			/* ui_soc is not zero, check it after 10s */
-			sdu->pre_time[SOC_ZERO_PERCENT] = now;
 			polling++;
 		}
 	}
@@ -175,12 +164,8 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 
 			tmp_duraction = ktime_to_timespec64(duraction);
 			if (is_single && tmp_duraction.tv_sec >= SHUTDOWN_TIME) {
-				pr_debug("uisoc one notify zero percent after %d\n", (int)tmp_duraction.tv_sec);
-				/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 start */
-				//disable otg before shutdown
-				if (gm->charger != NULL)
-					charger_set_otg(gm->charger, false);
-				/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 end */
+				pr_err("uisoc one percent shutdown\n");
+				kernel_power_off();
 				return next_waketime(polling);
 			}
 		} else if (now_current > 0 && current_soc > 0) {
@@ -189,7 +174,6 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 				now_current, current_soc);
 		} else {
 			/* ui_soc is not zero, check it after 10s */
-			sdu->pre_time[UISOC_ONE_PERCENT] = now;
 			polling++;
 		}
 
@@ -241,28 +225,23 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 			if (sdu->down_to_low_bat == 0) {
 				if (IS_ENABLED(
 					LOW_TEMP_DISABLE_LOW_BAT_SHUTDOWN)) {
+					/*
+					 * N17 code for HQ-290778: low voltage alone does
+					 * not shut down; the UI SoC at 0 % does
+					 */
 					if (tmp >= LOW_TEMP_THRESHOLD) {
-						sdu->down_to_low_bat = 1;
 						pr_err("%s, normal tmp, battery voltage is low shutdown\n",
 							gm->gauge->name);
-						battery_set_property(gm,
-							BAT_PROP_WAKEUP_FG_ALGO, FG_INTR_SHUTDOWN);
 					} else if (sdu->avgvbat <=
 						gm->low_tmp_bat_voltage_low_bound) {
-						sdu->down_to_low_bat = 1;
 						pr_err("%s, cold tmp, battery voltage is low shutdown\n",
 							gm->gauge->name);
-						battery_set_property(gm,
-							BAT_PROP_WAKEUP_FG_ALGO, FG_INTR_SHUTDOWN);
 					} else
 						pr_err("%s, low temp disable low battery sd\n",
 							gm->gauge->name);
 				} else {
-					sdu->down_to_low_bat = 1;
 					pr_err("%s, [%s]avg vbat is low to shutdown\n",
 						gm->gauge->name, __func__);
-					battery_set_property(gm,
-						BAT_PROP_WAKEUP_FG_ALGO, FG_INTR_SHUTDOWN);
 				}
 			}
 
@@ -278,13 +257,9 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 
 				tmp_duraction  = ktime_to_timespec64(duraction);
 				if (is_single && tmp_duraction.tv_sec >= SHUTDOWN_TIME) {
-					pr_debug("low bat zero percent, over %d second\n",
+					pr_err("low bat shutdown, over %d second\n",
 						SHUTDOWN_TIME);
-					/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 start */
-					//disable otg before shutdown
-					if (gm->charger != NULL)
-						charger_set_otg(gm->charger, false);
-					/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 end */
+					kernel_power_off();
 					return next_waketime(polling);
 				}
 			}
@@ -364,7 +339,8 @@ static int bm_shutdown_event_handler(struct mtk_battery_manager *bm)
 			tmp_duraction = ktime_to_timespec64(duraction);
 			polling++;
 			if (tmp_duraction.tv_sec >= SHUTDOWN_TIME) {
-				pr_debug("soc zero notify zero percent after %d\n", (int)tmp_duraction.tv_sec);
+				pr_err("soc zero shutdown\n");
+				kernel_power_off();
 				return polling;
 			}
 		} else if (current_gm1_soc > 0 && current_gm2_soc > 0) {
@@ -372,7 +348,6 @@ static int bm_shutdown_event_handler(struct mtk_battery_manager *bm)
 			sdu->pre_time[SOC_ZERO_PERCENT] = 0;
 		} else {
 			/* ui_soc is not zero, check it after 10s */
-			sdu->pre_time[SOC_ZERO_PERCENT] = now;
 			polling++;
 		}
 		pr_debug("%s, !!! SOC_ZERO_PERCENT, vbat1:%d, vbat2:%d, current_gm1_soc:%d, current_gm2_soc:%d\n",
@@ -396,7 +371,8 @@ static int bm_shutdown_event_handler(struct mtk_battery_manager *bm)
 			polling++;
 			tmp_duraction = ktime_to_timespec64(duraction);
 			if (tmp_duraction.tv_sec >= SHUTDOWN_TIME) {
-				pr_debug("uisoc one notify zero percent after %d\n", (int)tmp_duraction.tv_sec);
+				pr_err("uisoc one percent shutdown\n");
+				kernel_power_off();
 				return polling;
 			}
 		} else if (now_current1 > 0 && now_current2 > 0 &&
@@ -406,11 +382,9 @@ static int bm_shutdown_event_handler(struct mtk_battery_manager *bm)
 			sdu->pre_time[SHUTDOWN_1_TIME] = 0;
 			bm->force_ui_zero = 0;
 			return polling;
-		} else {
-			/* ui_soc is not zero, check it after 10s */
-			sdu->pre_time[UISOC_ONE_PERCENT] = now;
-			polling++;
 		}
+		/* ui_soc is not zero, check it after 10s */
+		polling++;
 
 	}
 
@@ -501,8 +475,9 @@ static int bm_shutdown_event_handler(struct mtk_battery_manager *bm)
 				tmp_duraction  = ktime_to_timespec64(duraction);
 				polling++;
 				if (tmp_duraction.tv_sec >= SHUTDOWN_TIME) {
-					pr_debug("low bat notify zero percent, over %d second\n",
+					pr_err("low bat shutdown, over %d second\n",
 						SHUTDOWN_TIME);
+					kernel_power_off();
 					return polling;
 				}
 			}
@@ -592,13 +567,11 @@ static enum alarmtimer_restart power_misc_kthread_gm1_timer_func(
 
 static ktime_t check_power_misc_time(struct mtk_battery_manager *bm)
 {
-	struct battery_data *bs_data;
 	ktime_t ktime;
 	int vsys = 0;
 
-	bs_data = &bm->bs_data;
 
-	if (bm->disable_quick_shutdown == 1 || bs_data->bat_capacity == 0) {
+	if (bm->disable_quick_shutdown == 1) {
 		ktime = ktime_set(10, 0);
 		goto out;
 	}
@@ -660,7 +633,7 @@ static int power_misc_routine_thread(void *arg)
 		bm->sdc.timeout = 0;
 		spin_unlock_irqrestore(&bm->sdc.slock, flags);
 
-		pr_debug("[%s] before %d\n", __func__, pending_flags);
+		pr_err("[%s] before %d\n", __func__, pending_flags);
 
 		if(pending_flags & 1<<BATTERY_MAIN)
 			polling[BATTERY_MAIN] = shutdown_event_handler(bm->gm1);
@@ -675,7 +648,7 @@ static int power_misc_routine_thread(void *arg)
 		pending_flags = bm->sdc.timeout;
 		spin_unlock_irqrestore(&bm->sdc.slock, flags);
 
-		pr_debug("[%s] after %d M:%d F:%d S:%d\n", __func__,pending_flags, polling[0], polling[1], polling[2]);
+		pr_err("[%s] after %d M:%d F:%d S:%d\n", __func__,pending_flags, polling[0], polling[1], polling[2]);
 		time_now  = ktime_get_boottime();
 		ktime = check_power_misc_time(bm);
 		for (i = 0; i < BATTERY_SDC_MAX; i++ ) {
@@ -849,11 +822,11 @@ static int battery_manager_routine_thread(void *arg)
 
 		time_now  = ktime_get_boottime();
 		tmp_time_now  = ktime_to_timespec64(time_now);
-		end_time.tv_sec = tmp_time_now.tv_sec + 60;
+		end_time.tv_sec = tmp_time_now.tv_sec + 10;
 		end_time.tv_nsec = tmp_time_now.tv_nsec;
 		bm->endtime = end_time;
 #ifdef BM_USE_HRTIMER
-		ktime = ktime_set(60, 0);
+		ktime = ktime_set(10, 0);
 		hrtimer_start(&bm->bm_hrtimer, ktime, HRTIMER_MODE_REL);
 #endif
 #ifdef BM_USE_ALARM_TIMER
@@ -1038,10 +1011,35 @@ static enum power_supply_property battery_props[] = {
 	POWER_SUPPLY_PROP_CHARGE_COUNTER,
 	POWER_SUPPLY_PROP_TEMP,
 	POWER_SUPPLY_PROP_CAPACITY_LEVEL,
-	POWER_SUPPLY_PROP_TIME_TO_FULL_NOW,
 	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/14 start*/
+	POWER_SUPPLY_PROP_ENERGY_FULL,
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/14 end*/
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 start */
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT,
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 end */
+/*N17 code for cp_mode test by xm liluting at 2023/07/31 start*/
+	POWER_SUPPLY_PROP_SCOPE,
+/*N17 code for cp_mode test by xm liluting at 2023/07/31 end*/
 };
+
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 start */
+static int battery_psy_is_writeable(struct power_supply *psy,
+				    enum power_supply_property psp)
+{
+	switch (psp) {
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+	case POWER_SUPPLY_PROP_CYCLE_COUNT:
+	case POWER_SUPPLY_PROP_SCOPE:
+		return 1;
+	default:
+		return 0;
+	}
+}
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 end */
 
 static int bm_update_psy_property(struct mtk_battery *gm, enum bm_psy_prop prop)
 {
@@ -1050,14 +1048,14 @@ static int bm_update_psy_property(struct mtk_battery *gm, enum bm_psy_prop prop)
 
 	switch (prop) {
 	case CURRENT_NOW:
-		ret = gauge_get_property_control(gm, GAUGE_PROP_CIC2,
+		ret = gauge_get_property_control(gm, GAUGE_PROP_BATTERY_CURRENT,
 			&curr_now, 1);
 
 		if (ret == -EHOSTDOWN)
-			ret_val = gm->cic2;
+			ret_val = gm->ibat;
 		else {
 			ret_val = curr_now;
-			gm->cic2 = curr_now;
+			gm->ibat = curr_now;
 		}
 		break;
 	case CURRENT_AVG:
@@ -1065,7 +1063,7 @@ static int bm_update_psy_property(struct mtk_battery *gm, enum bm_psy_prop prop)
 			&curr_avg, 1);
 
 		if (ret == -EHOSTDOWN)
-			ret_val = gm->cic2;
+			ret_val = gm->ibat;
 		else
 			ret_val = curr_avg;
 		break;
@@ -1092,7 +1090,7 @@ static int bm_update_psy_property(struct mtk_battery *gm, enum bm_psy_prop prop)
 		}
 		break;
 	case TEMP:
-		ret_val = gm->tbat_precise;
+		ret_val = battery_get_int_property(gm, BAT_PROP_TEMPERATURE);
 		break;
 	case QMAX_DESIGN:
 		if (gm->battery_id < 0 || gm->battery_id >= TOTAL_BATTERY_NUMBER)
@@ -1118,13 +1116,15 @@ static int bs_psy_get_property(struct power_supply *psy,
 	int curr_avg = 0;
 	int remain_ui = 0, remain_mah = 0;
 	int time_to_full = 0;
-	int q_max_uah = 0;
 	int volt_now = 0;
 	int count = 0;
 	int temp = 0;
-	int charge_full = 0;
 	struct mtk_battery_manager *bm;
 	struct battery_data *bs_data;
+	struct power_supply *chg_psy;
+	struct power_supply *verify_psy;
+	struct mtk_charger *info;
+	int tbat;
 
 	bm = (struct mtk_battery_manager *)power_supply_get_drvdata(psy);
 	bs_data = &bm->bs_data;
@@ -1134,6 +1134,31 @@ static int bs_psy_get_property(struct power_supply *psy,
 	switch (psp) {
 	case POWER_SUPPLY_PROP_STATUS:
 		val->intval = bs_data->bat_status;
+		chg_psy = power_supply_get_by_name("mtk-master-charger");
+		if (chg_psy == NULL) {
+			pr_err("[%s]psy is not rdy\n", __func__);
+			return 0;
+		}
+		info = (struct mtk_charger *)power_supply_get_drvdata(chg_psy);
+		if (info == NULL) {
+			pr_err("[%s] charge is not rdy\n", __func__);
+			return 0;
+		}
+		/*N17 code for HQ-314179 by hankang at 2023/08/31 start*/
+		tbat = force_get_tbat(bm->gm1, true);
+		if (!(info->sw_jeita.charging) && tbat > 46 && info->disable_charger == false
+			&& val->intval == POWER_SUPPLY_STATUS_NOT_CHARGING) {
+			val->intval = POWER_SUPPLY_STATUS_CHARGING;
+			/*N17 code for HQ-328970 by hankang at 2023/09/15*/
+			bs_data->bat_status = POWER_SUPPLY_STATUS_CHARGING;
+		}
+		/*N17 code for HQ-314179 by hankang at 2023/08/31 end*/
+		/*N17 code for HQ-329243 by yeyinzi at 2023/09/21 start*/
+		if (val->intval == POWER_SUPPLY_STATUS_NOT_CHARGING && info->during_switching) {
+			val->intval = POWER_SUPPLY_STATUS_CHARGING;
+			bs_data->bat_status = POWER_SUPPLY_STATUS_CHARGING;
+		}
+		/*N17 code for HQ-329243 by yeyinzi at 2023/09/21 end*/
 		break;
 	case POWER_SUPPLY_PROP_HEALTH:
 		val->intval = bs_data->bat_health;
@@ -1145,10 +1170,21 @@ static int bs_psy_get_property(struct power_supply *psy,
 		val->intval = bs_data->bat_technology;
 		break;
 	case POWER_SUPPLY_PROP_CYCLE_COUNT:
-		if (bm->gm1 != NULL)
-			val->intval = bm->gm1->bat_cycle;
-		if (bm->gm2 != NULL)
-			val->intval = bm->gm2->bat_cycle;
+		/* the cycle count kept in the battery's authentication chip */
+		verify_psy = power_supply_get_by_name("batt_verify");
+		if (verify_psy == NULL) {
+			val->intval = 0;
+			pr_err("[%s]batt verify psy is not rdy\n", __func__);
+			return 0;
+		}
+		if (bm->gm1->fake_bat_cycle > 0) {
+			val->intval = bm->gm1->fake_bat_cycle;
+			break;
+		}
+		ret = power_supply_get_property(verify_psy,
+			POWER_SUPPLY_PROP_CYCLE_COUNT, val);
+		if (ret < 0)
+			val->intval = 0;
 		break;
 	case POWER_SUPPLY_PROP_CAPACITY: //sum(uisoc)
 		/* 1 = META_BOOT, 4 = FACTORY_BOOT 5=ADVMETA_BOOT */
@@ -1161,8 +1197,15 @@ static int bs_psy_get_property(struct power_supply *psy,
 
 		if (bm->gm1->fixed_uisoc != 0xffff)
 			val->intval = bm->gm1->fixed_uisoc;
-		else
-			val->intval = bs_data->bat_capacity;
+		/* N17 code for HQ-290778 by tongjiacheng at 20230530 start */
+		else {
+			/*N17 code for HQHW-5058 by yeyinzi at 2023/8/28 start*/
+			val->intval = bs_data->final_capacity;
+			/*N17 code for HQHW-5058 by yeyinzi at 2023/8/28 end*/
+			if (val->intval <= 1)
+				val->intval = 1;
+		}
+		/* N17 code for HQ-290778 by tongjiacheng at 20230530 end */
 		break;
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
 
@@ -1189,25 +1232,20 @@ static int bs_psy_get_property(struct power_supply *psy,
 		ret = 0;
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_FULL:
-
-		charge_full = bm->gm1->algo_qmax * bm->gm1->aging_factor / 100;
-		if (charge_full > CHARGER_FULL_MAX){
-			val->intval = CHARGER_FULL_MAX;
-			pr_err("%s: return CHARGER_FULL_MAX algo_qmax = %d, aging_factory = %d\n",
-					__func__, bm->gm1->algo_qmax, bm->gm1->aging_factor);
-		}else{
-			val->intval = charge_full;
-			pr_err("%s: return charge_full algo_qmax = %d, aging_factory = %d\n",
-                                        __func__, bm->gm1->algo_qmax, bm->gm1->aging_factor);
-		}
+		/*N17 code for HQ-326374 by p-xiepengfu at 2023/09/19 start*/
+		val->intval = bm->gm1->algo_qmax * 100;
+		/*N17 code for HQ-326374 by p-xiepengfu at 2023/09/19 end*/
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+		if (bm->gm1 != NULL)
+			if (!bm->gm1->bat_plug_out)
+				qmax += bm->gm1->algo_qmax;
+		if (bm->gm2 != NULL)
+			if (!bm->gm2->bat_plug_out)
+				qmax += bm->gm2->algo_qmax;
 
-		val->intval = bm->gm1->ui_soc * (bm->gm1->algo_qmax * bm->gm1->aging_factor / 100) / 100;
-		if (val->intval > CHARGER_FULL_MAX)
-                        val->intval = CHARGER_FULL_MAX;
-		pr_err("%s: return charge_count = %d\n",
-                                        __func__, val->intval);
+		/* qmax is in 0.1 mAh: the remaining charge in uAh, as the property is */
+		val->intval = bs_data->bat_capacity * qmax;
 		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
 
@@ -1240,7 +1278,7 @@ static int bs_psy_get_property(struct power_supply *psy,
 				count += 1;
 			}
 		if (count != 0)
-			val->intval = temp / count;
+			val->intval = temp / count * 10;
 		ret = 0;
 		break;
 	case POWER_SUPPLY_PROP_CAPACITY_LEVEL:
@@ -1275,31 +1313,14 @@ static int bs_psy_get_property(struct power_supply *psy,
 		ret = 0;
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
-		if (check_cap_level(bs_data->bat_capacity) ==
-			POWER_SUPPLY_CAPACITY_LEVEL_UNKNOWN) {
-			val->intval = 0;
-			break;
-		}
-
-		if (bm->gm1 != NULL)
-			if(!bm->gm1->bat_plug_out)
-				qmax += bm_update_psy_property(bm->gm1, QMAX_DESIGN);
-		if (bm->gm2 != NULL)
-			if(!bm->gm2->bat_plug_out)
-				qmax += bm_update_psy_property(bm->gm2, QMAX_DESIGN);
-
-		q_max_uah = qmax * 100;
-		if (q_max_uah <= 100000) {
-			pr_debug("%s gm_no:%d, q_max:%d q_max_uah:%d\n",
-				__func__, bm->gm_no, qmax, q_max_uah);
-			q_max_uah = 100001;
-		}
-		val->intval = q_max_uah;
-
+		/*N17 code for HQ-290757 by wangtingting at 2023/05/22 start*/
+		val->intval = 5000000;
+		/*N17 code for HQ-290757 by wangtingting at 2023/05/22 end*/
 		break;
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
 		if (IS_ERR_OR_NULL(bs_data->chg_psy)) {
-			bs_data->chg_psy = power_supply_get_by_name("charger");
+			bs_data->chg_psy = devm_power_supply_get_by_phandle(
+				bm->dev, "charger");
 			pr_err("%s retry to get chg_psy\n", __func__);
 		}
 		if (IS_ERR_OR_NULL(bs_data->chg_psy)) {
@@ -1314,8 +1335,38 @@ static int bs_psy_get_property(struct power_supply *psy,
 			}
 		}
 		break;
-
-
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 start */
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
+		val->intval = charger_manager_get_thermal_level();
+		ret = 0;
+		break;
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+		val->intval = bm->const_current;
+		ret = 0;
+		break;
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 end*/
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/14 start*/
+	case POWER_SUPPLY_PROP_ENERGY_FULL:
+		val->intval = bs_data->bat_full;
+		ret = 0;
+		break;
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/14 end*/
+/*N17 code for cp_mode test by xm liluting at 2023/07/31 start*/
+	case POWER_SUPPLY_PROP_SCOPE:
+		chg_psy = power_supply_get_by_name("mtk-master-charger");
+		if (chg_psy == NULL) {
+			pr_err("[%s]psy is not rdy\n", __func__);
+			return 0;
+		}
+		info = (struct mtk_charger *)power_supply_get_drvdata(chg_psy);
+		if (info == NULL) {
+			pr_err("[%s] charge is not rdy\n", __func__);
+			return 0;
+		}
+		val->intval = info->fake_thermal_vote_current;
+		ret = 0;
+		break;
+/*N17 code for cp_mode test by xm liluting at 2023/07/31 end*/
 	default:
 		ret = -EINVAL;
 		break;
@@ -1332,6 +1383,8 @@ static int bs_psy_set_property(struct power_supply *psy,
 {
 	int ret = 0;
 	struct mtk_battery_manager *bm;
+	struct power_supply *chg_psy;
+	struct mtk_charger *info;
 
 	bm = (struct mtk_battery_manager *)power_supply_get_drvdata(psy);
 	switch (psp) {
@@ -1339,6 +1392,40 @@ static int bs_psy_set_property(struct power_supply *psy,
 		if (val->intval > 0)
 			bm_send_cmd(bm, MANAGER_DYNAMIC_CV, val->intval);
 		break;
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 start */
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
+		charger_manager_set_thermal_level(val->intval);
+		break;
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+		bm->const_current = val->intval;
+		break;
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 end */
+/* N17 code for fake_cycle_count by liluting at 20230726 start */
+	case POWER_SUPPLY_PROP_CYCLE_COUNT:
+		bm->gm1->fake_bat_cycle = val->intval;
+		bm->gm1->bat_cycle = val->intval;
+		break;
+/* N17 code for fake_cycle_count by liluting at 20230726 end */
+/*N17 code for cp_mode test by xm liluting at 2023/07/31 start*/
+	case POWER_SUPPLY_PROP_SCOPE:
+		chg_psy = power_supply_get_by_name("mtk-master-charger");
+		if (chg_psy == NULL) {
+			pr_err("[%s]psy is not rdy\n", __func__);
+			return 0;
+		}
+		info = (struct mtk_charger *)power_supply_get_drvdata(chg_psy);
+		if (info == NULL) {
+			pr_err("[%s] charge is not rdy\n", __func__);
+			return 0;
+		}
+		if (val->intval > 0 && val->intval <= 6000000) {
+			info->fake_thermal_vote_current = val->intval;
+		} else {
+			info->fake_thermal_vote_current = 0;
+			pr_err("[%s] value invalid: (0, 6000000]!\n", __func__);
+		}
+		break;
+/*N17 code for cp_mode test by xm liluting at 2023/07/31 end*/
 	default:
 		ret = -EINVAL;
 		break;
@@ -1355,7 +1442,6 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 	struct mtk_battery_manager *bm;
 	struct battery_data *bs_data;
 	union power_supply_propval online = {0}, status = {0}, vbat0 = {0};
-	static int last_status = -1;
 	union power_supply_propval prop_type = {0};
 	int cur_chr_type = 0, old_vbat0 = 0;
 
@@ -1382,7 +1468,7 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 	}
 
 	if (IS_ERR_OR_NULL(chg_psy)) {
-		chg_psy = power_supply_get_by_name("charger");
+		chg_psy = power_supply_get_by_name("primary_chg");
 		pr_err("%s retry to get chg_psy\n", __func__);
 		bs_data->chg_psy = chg_psy;
 	} else {
@@ -1400,12 +1486,22 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 
 		if (!online.intval) {
 			bs_data->bat_status = POWER_SUPPLY_STATUS_DISCHARGING;
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/12 start*/
+			bs_data->bat_full = false;
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/12 end*/
 		} else {
 			if (status.intval == POWER_SUPPLY_STATUS_NOT_CHARGING) {
-				bs_data->bat_status =
-					POWER_SUPPLY_STATUS_NOT_CHARGING;
+/*N17 code for HQ-308317 by xm tianye9 at 2023/07/20 start*/
+				if (!bs_data->bat_full) {
+					if (bm->gm1->smart_charge[SMART_CHG_NAVIGATION].active_status) {
+						bs_data->bat_status = POWER_SUPPLY_STATUS_CHARGING;
+						bm_err(bm->gm1, "%s,N17:smart chg navigation trigger\n", __func__);
+					} else
+						bs_data->bat_status = POWER_SUPPLY_STATUS_NOT_CHARGING;
+				}
+/*N17 code for HQ-308317 by xm tianye9 at 2023/07/20 end*/
 
-				dv2_chg_psy = power_supply_get_by_name("usb");
+				dv2_chg_psy = power_supply_get_by_name("mtk-mst-div-chg");
 				if (!IS_ERR_OR_NULL(dv2_chg_psy)) {
 					ret = power_supply_get_property(dv2_chg_psy,
 						POWER_SUPPLY_PROP_ONLINE, &online);
@@ -1425,15 +1521,15 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 		}
 
 		if (status.intval == POWER_SUPPLY_STATUS_FULL
-			&& bm->b_EOC != true && last_status != POWER_SUPPLY_STATUS_FULL) {
+			&& bm->b_EOC != true) {
+			pr_err("POWER_SUPPLY_STATUS_FULL, EOC\n");
 			gauge_get_int_property(bm->gm1, GAUGE_PROP_BAT_EOC);
 			bm_send_cmd(bm, MANAGER_NOTIFY_CHR_FULL, 0);
 			pr_err("GAUGE_PROP_BAT_EOC done\n");
 			bm->b_EOC = true;
 		} else
 			bm->b_EOC = false;
-		pr_err("POWER_SUPPLY_STATUS_FULL, EOC,status:%d last_status:%d eoc:%d\n",status.intval ,last_status ,bm->b_EOC);
-		last_status = status.intval;
+
 		battery_update(bm);
 
 		/* check charger type */
@@ -1444,8 +1540,10 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 		cur_chr_type = prop_type.intval;
 
 		if (cur_chr_type == POWER_SUPPLY_TYPE_UNKNOWN) {
-			if (bm->chr_type != POWER_SUPPLY_TYPE_UNKNOWN)
+			if (bm->chr_type != POWER_SUPPLY_TYPE_UNKNOWN) {
 				pr_err("%s chr plug out\n", __func__);
+				bm->gm1->s_flag = LOW_FAST_NORMAL;
+			}
 		} else {
 			if (bm->chr_type == POWER_SUPPLY_TYPE_UNKNOWN)
 				bm_send_cmd(bm, MANAGER_WAKE_UP_ALGO, FG_INTR_CHARGER_IN);
@@ -1470,36 +1568,76 @@ static void mtk_battery_external_power_changed(struct power_supply *psy)
 	bm->chr_type = cur_chr_type;
 }
 
+/*
+ * The battery's state of health, in percent: the full charge the gauge has
+ * learned against the design capacity. Android's health service reads it
+ * from state_of_health, which no power supply property provides.
+ */
+static ssize_t state_of_health_show(struct device *dev,
+				    struct device_attribute *attr, char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	union power_supply_propval full = { 0 }, design = { 0 };
+
+	if (bs_psy_get_property(psy, POWER_SUPPLY_PROP_CHARGE_FULL, &full) ||
+	    bs_psy_get_property(psy, POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN, &design) ||
+	    full.intval <= 0 || design.intval <= 0)
+		return sysfs_emit(buf, "0\n");
+
+	return sysfs_emit(buf, "%lld\n",
+			  clamp_t(long long, (long long)full.intval * 100 / design.intval, 0, 100));
+}
+static DEVICE_ATTR_RO(state_of_health);
+
+static struct attribute *battery_health_attrs[] = {
+	&dev_attr_state_of_health.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(battery_health);
+
 void bm_battery_service_init(struct mtk_battery_manager *bm)
 {
 	struct battery_data *bs_data;
 
 	bs_data = &bm->bs_data;
-	bs_data->psd.name = "bms";
+	bs_data->psd.name = "battery";
 	bs_data->psd.type = POWER_SUPPLY_TYPE_BATTERY;
 	bs_data->psd.properties = battery_props;
 	bs_data->psd.num_properties = ARRAY_SIZE(battery_props);
 	bs_data->psd.get_property = bs_psy_get_property;
 	bs_data->psd.set_property = bs_psy_set_property;
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 start */
+	bs_data->psd.property_is_writeable = battery_psy_is_writeable;
+/* N17 code for HQ-292280 by tongjiacheng at 20230610 end */
 	bs_data->psd.external_power_changed =
 		mtk_battery_external_power_changed;
 	bs_data->psy_cfg.drv_data = bm;
+	bs_data->psy_cfg.attr_grp = battery_health_groups;
 
 	bs_data->bat_status = POWER_SUPPLY_STATUS_DISCHARGING,
 	bs_data->bat_health = POWER_SUPPLY_HEALTH_GOOD,
 	bs_data->bat_present = 1,
-	bs_data->bat_technology = POWER_SUPPLY_TECHNOLOGY_LION,
+	bs_data->bat_technology = POWER_SUPPLY_TECHNOLOGY_LIPO,
 	bs_data->bat_capacity = -1,
+	/*N17 code for HQHW-5058 by yeyinzi at 2023/8/28 */
+	bs_data->final_capacity = -1,
 	bs_data->bat_batt_vol = 0,
 	bs_data->bat_batt_temp = 0,
+	bs_data->last_capacity = -1,
 
-	bm->bs_data.psy =power_supply_register(&bm->gm1->gauge->pdev->dev, &bm->bs_data.psd, &bm->bs_data.psy_cfg);
+	bm->bs_data.psy =
+	power_supply_register(
+		bm->dev, &bm->bs_data.psd, &bm->bs_data.psy_cfg);
 	if (IS_ERR(bm->bs_data.psy))
 		pr_err("[BAT_probe] power_supply_register Battery Fail !!\n");
 
 	bm->gm1->fixed_uisoc = 0xffff;
 	if (bm->gm_no == 2)
 		bm->gm2->fixed_uisoc = 0xffff;
+
+	/* gold: the gauge's attributes, on this power supply */
+	if (bm->gm1->create_sysfs)
+		bm->gm1->create_sysfs(bm->gm1);
 
 	mtk_battery_external_power_changed(bm->bs_data.psy);
 }
@@ -1538,11 +1676,6 @@ void mtk_bm_send_to_user(struct mtk_battery_manager *bm, u32 pid,
 		return;
 
 	nlh = nlmsg_put(skb, pid, seq, 0, size, 0);
-	if (!nlh) {
-		kfree_skb(skb);
-		return;
-	}
-
 	data = NLMSG_DATA(nlh);
 	memcpy(data, reply_msg, size);
 	NETLINK_CB(skb).portid = 0;	/* from kernel */
@@ -1553,11 +1686,8 @@ void mtk_bm_send_to_user(struct mtk_battery_manager *bm, u32 pid,
 			(bm->mtk_bm_sk, skb, pid, MSG_DONTWAIT);
 		//pr_err("[%s]netlink_unicast , id:%d cmd:%d\n",
 		//	__func__, reply_msg->instance_id, reply_msg->cmd);
-	} else {
+	} else
 		pr_err("[%s]bm->mtk_bm_sk is  NULL\n", __func__);
-		kfree_skb(skb);
-	}
-
 	if (ret < 0) {
 		pr_err("[%s]send failed ret=%d pid=%d\n", __func__, ret, pid);
 		return;
@@ -1925,7 +2055,7 @@ static int mtk_bm_probe(struct platform_device *pdev)
 
 	kthread_run(battery_manager_routine_thread, bm, "battery_manager_thread");
 
-	bm->bs_data.chg_psy = power_supply_get_by_name("charger");
+	bm->bs_data.chg_psy = power_supply_get_by_name("primary_chg");
 	if (IS_ERR_OR_NULL(bm->bs_data.chg_psy))
 		pr_err("[%s]Fail to get chg_psy!\n", __func__);
 
@@ -1942,7 +2072,6 @@ static int mtk_bm_probe(struct platform_device *pdev)
 
 static void mtk_bm_remove(struct platform_device *pdev)
 {
-
 }
 
 static void mtk_bm_shutdown(struct platform_device *pdev)

@@ -12,8 +12,8 @@
 #include <linux/extcon.h>
 #include <linux/hrtimer.h>
 #include <linux/nvmem-consumer.h>
-#include <linux/overflow.h>
 #include <linux/power_supply.h>
+#include <tcpm.h>
 #include <linux/sysfs.h>
 #include <linux/wait.h>
 #include <linux/ktime.h>
@@ -21,9 +21,6 @@
 #include "mtk_gauge.h"
 #include "mtk_battery_daemon.h"
 
-#if IS_ENABLED(CONFIG_HUAQIN_CHARGER_CLASS)
-#include "hq_chg/charger_class/hq_fg_class.h"
-#endif
 
 
 #define NETLINK_FGD 26
@@ -43,8 +40,6 @@
 #define BMLOG_DEBUG_LEVEL   7
 #define BMLOG_TRACE_LEVEL   8
 
-#define CHARGER_FULL_MAX    5350000
-
 /*0.1s*/
 #define PROP_BATTERY_EXIST_TIMEOUT 10
 #define	PROP_BATTERY_CURRENT_TIMEOUT 5
@@ -52,8 +47,6 @@
 #define	PROP_BATTERY_VOLTAGE_TIMEOUT 10
 #define	PROP_BATTERY_TEMPERATURE_ADC_TIMEOUT 10
 #define MAX_PROP_NAME_LEN 50
-
-#define MAX_RL_REGION 10
 
 #define BMLOG_DEFAULT_LEVEL BMLOG_DEBUG_LEVEL
 
@@ -131,6 +124,20 @@ enum manager_cmd {
 	MANAGER_DYNAMIC_CV,
 };
 
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 start*/
+/* smart chg for smart charge engine */
+enum smart_chg_functype{
+	SMART_CHG_STATUS_FLAG = 0,
+	SMART_CHG_FEATURE_MIN_NUM = 1,
+	SMART_CHG_NAVIGATION = 1,
+	SMART_CHG_OUTDOOR_CHARGE,
+        SMART_CHG_LOW_FAST = 3,
+	/* add new func here */
+	SMART_CHG_FEATURE_MAX_NUM = 15,
+};
+/* end of smart chg */
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 end*/
+
 enum battery_property {
 	BAT_PROP_TEMPERATURE,
 	BAT_PROP_COULOMB_INT_GAP,
@@ -144,7 +151,13 @@ enum battery_property {
 	BAT_PROP_FG_RESET,
 	BAT_PROP_LOG_LEVEL,
 	BAT_PROP_WAKEUP_FG_ALGO,
-	BAT_PROP_SOH,
+	BAT_PROP_SMART_BATT,
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 start*/
+	BAT_PROP_SMART_CHG,
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 end*/
+	BAT_PROP_SCREEN_ON,
+	BAT_PROP_AUDIO_ON,
+	BAT_PROP_CID_ENABLE,
 };
 
 enum property_control_data {
@@ -153,7 +166,6 @@ enum property_control_data {
 	CONTROL_GAUGE_PROP_AVERAGE_CURRENT,
 	CONTROL_GAUGE_PROP_BATTERY_VOLTAGE,
 	CONTROL_GAUGE_PROP_BATTERY_TEMPERATURE_ADC,
-	CONTROL_GAUGE_PROP_BATTERY_CIC2,
 	CONTROL_MAX,
 };
 
@@ -189,9 +201,20 @@ struct battery_data {
 	int bat_present;
 	int bat_technology;
 	int bat_capacity;
+/*N17 code for HQHW-5058 by yeyinzi at 2023/8/28 start*/
+	int final_capacity;
+/*N17 code for HQHW-5058 by yeyinzi at 2023/8/28 end*/
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/14 start*/
+	int bat_full;
+/*N17 code for HQ-299665 by miaozhichao at 2023/6/14 end*/
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 start*/
+	int soc;
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 end*/
 	/* Add for Battery Service */
 	int bat_batt_vol;
 	int bat_batt_temp;
+	/* gold: the capacity smoothing's last capacity */
+	int last_capacity;
 };
 
 struct VersionControl {
@@ -336,8 +359,6 @@ enum fg_daemon_cmds {
 	FG_DAEMON_CMD_SEND_SD_DATA,
 	FG_DAEMON_CMD_SET_SELECT_ZCV,
 	FG_DAEMON_CMD_SET_SHOW_AGING_FACTOR,
-	FG_DAEMON_CMD_GET_ZCV_INTR_CAR,
-	FG_DAEMON_CMD_GET_RL_DATA,
 
 	FG_DAEMON_CMD_FROM_USER_NUMBER
 
@@ -366,7 +387,6 @@ enum Fg_kernel_cmds {
 	FG_KERNEL_CMD_SEND_SHUTDOWN_DATA,
 	FG_KERNEL_CMD_GET_DYNAMIC_ZCV_TABLE,
 	FG_KERNEL_CMD_REQ_CHANGE_BAT_CYCLE,
-	FG_KERNEL_CMD_GET_RL_DATA,
 	FG_KERNEL_CMD_FROM_USER_NUMBER
 
 };
@@ -743,40 +763,6 @@ struct fuel_gauge_custom_data {
 	int pre_tracking_jump;
 	int last_mode_reset;
 	int pre_tracking_soc_reset;
-
-	/* r_learning_relate*/
-	int enable_r_learning;
-	int rl_count;
-	int enable_r_charge;
-	int rl_cycle_min;
-	int rl_aging_max;
-	int rl_iavg_min;
-	int rl_enable_aging;
-	int rl_enable_reverse;
-	int active_rl_region;
-	int rl_gain_offset_diff;
-	int lower_score_cycle;
-	int rl_score_th;
-	int rl_region[MAX_RL_REGION + 1];
-
-	/* overheat shutdown */
-	int overheat_temp;
-	int enable_overheat_shutdown;
-
-	/* for dynamic vc diff*/
-	int dynamic_vc_diff_sel;
-	int difference_fgc_fgv_th1_c;
-	int difference_fgc_fgv_th2_c;
-	int difference_fgc_fgv_th3_c;
-	int difference_agc_fgv_th1;
-	int difference_agc_fgv_th2;
-	int difference_agc_fgv_th3;
-	int difference_agc_fgv_th1_c;
-	int difference_agc_fgv_th2_c;
-	int difference_agc_fgv_th3_c;
-	int dynamic_vc_temp_diff;
-	int dynamic_vc_cycle_diff;
-	int dynamic_vc_force_rl;
 };
 
 struct fgd_cmd_param_t_custom {
@@ -828,8 +814,6 @@ struct battery_temperature_table {
 	unsigned int bif_ntc_r;
 };
 
-#define MAX_FG_INTR_NAME_LEN 32
-
 enum Fg_interrupt_flags {
 	FG_INTR_0 = 0,
 	FG_INTR_TIMER_UPDATE  = 1,
@@ -861,7 +845,6 @@ enum Fg_interrupt_flags {
 	FG_INTR_BAT_INT2_CHECK = 0x4000000,
 	FG_INTR_BAT_PLUGIN = 0x8000000,
 	FG_INTR_LAST_MODE = 0x10000000,
-	FG_INTR_DYNAMIC = 0x20000000,
 };
 
 struct mtk_battery_algo {
@@ -981,14 +964,13 @@ struct irq_controller {
 /* ============================================================ */
 /* power misc related */
 /* ============================================================ */
-#define BAT_VOLTAGE_LOW_BOUND 3400
+#define BAT_VOLTAGE_LOW_BOUND 3000
 #define BAT_VOLTAGE_HIGH_BOUND 3450
 #define LOW_TMP_BAT_VOLTAGE_LOW_BOUND 3100
 #define SHUTDOWN_TIME 40
 #define AVGVBAT_ARRAY_SIZE 30
 #define INIT_VOLTAGE 3450
 #define BATTERY_SHUTDOWN_TEMPERATURE 60
-#define ENABLE_OVERHEAT_SHUTDOWN 1
 #define DISABLE_POWER_PATH_VOLTAGE 2800
 
 struct shutdown_condition {
@@ -1132,19 +1114,21 @@ struct ag_center_data_st {
 	struct timespec64 times[3];
 };
 
-struct rl_data_st {
-	int data[11];
-};
-
 struct shutdown_data {
 	int data[7];
-	int dynamic_shutdown_flag;
-	int dynamic_gauge0_flag;
-	int dynamic_gauge0_voltage;
-	int dynamic_cv_flag;
-	int dynamic_cv_voltage;
-	int dynamic_zcv_flag;
-	int dynamic_zcv_cycle;
+};
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 start*/
+struct smart_chg {
+	bool en_ret;
+	int active_status;
+	int func_val;
+};
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 end*/
+
+enum smooth_flag{
+	LOW_FAST_NORMAL = 0,
+	LOW_FAST_IN = 1,
+	LOW_FAST_SWITCH = 2,
 };
 
 struct mtk_battery {
@@ -1158,16 +1142,7 @@ struct mtk_battery {
 	int type;
 
 	struct property_control prop_control;
-#if IS_ENABLED(CONFIG_HUAQIN_CHARGER_CLASS)
-	struct fuel_gauge_dev *fuel_gauge;
-	/* O6 code for Charger bring up by hankang at 20240826 */
-	int rsoc;
-	/* O7 code for HQ-423839  by p-hankang1 - 2024.10.22 */
-	bool rsoc_update0;
-	struct charger_dev *charger;
 
-#endif
-	int c_car;
 	int battery_temp;
 	struct mtk_coulomb_service cs;
 	struct mtk_gauge *gauge;
@@ -1176,6 +1151,8 @@ struct mtk_battery {
 	struct mtk_battery_algo algo;
 
 	struct mtk_battery_sysfs_field_info *battery_sysfs;
+	/* gold: puts the attributes above on the battery power supply */
+	int (*create_sysfs)(struct mtk_battery *gm);
 
 	int fg_vbat_l_thr;
 	int fg_vbat_h_thr;
@@ -1202,7 +1179,6 @@ struct mtk_battery {
 	bool disableGM30;
 	bool ntc_disable_nafg;
 	bool cmd_disable_nafg;
-	bool evb_fg_off;
 
 	/*battery plug in out*/
 	bool disable_plug_int;
@@ -1218,7 +1194,6 @@ struct mtk_battery {
 	int baton;
 	int vbat;
 	int ibat;
-	int cic2;
 	int tbat;
 	int soc;
 	int ui_soc;
@@ -1231,11 +1206,9 @@ struct mtk_battery {
 	int qmaxt;
 	int precise_soc;
 	int precise_uisoc;
-	long long saved_reset_car;
 
 	/*battery health*/
 	struct ag_center_data_st bh_data;
-	struct rl_data_st rl_data;
 
 	/*battery interrupt*/
 	/* coulomb interrupt */
@@ -1266,7 +1239,7 @@ struct mtk_battery {
 	int bat_tmp_c_lt;
 	int bat_tmp_int_ht;
 	int bat_tmp_int_lt;
-	int tbat_precise;
+	int cur_bat_temp;
 
 	/*nafg monitor */
 	int last_nafg_cnt;
@@ -1292,7 +1265,6 @@ struct mtk_battery {
 	struct work_struct tracking_timer_work;
 	struct alarm one_percent_timer;
 	struct work_struct one_percent_timer_work;
-	struct delayed_work sys_init_work;
 
 	/*UISOC timer for no hw*/
 	struct alarm sw_uisoc_timer;
@@ -1336,10 +1308,6 @@ struct mtk_battery {
 	bool is_reset_aging_factor;
 	int aging_factor;
 	int show_ag;
-	/* O7 code for HQ-413097 by p-gucheng at 20240827 */
-	int fake_aging_factor;
-	/* O6 code for HQ-414918 by p-hankang1 at 20240930 */
-	int fake_bat_cycle;
 
 	/* bootmode */
 	u32 bootmode;
@@ -1347,8 +1315,6 @@ struct mtk_battery {
 
 	/*custom related*/
 	int battery_id;
-	int batt_raw_soh;
-	u8 last_ui_soh_data[11];
 	struct fuel_gauge_custom_data fg_cust_data;
 	struct fuel_gauge_table_custom_data fg_table_cust_data;
 	struct fgd_cmd_param_t_custom fg_data;
@@ -1405,7 +1371,27 @@ struct mtk_battery {
 	unsigned int notify_code;
 
 	struct shutdown_data sd_data;
-	struct shutdown_data rcv_sd_data;
+	/* gold */
+	int diff_fv_val;
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 start*/
+	struct smart_chg smart_charge[SMART_CHG_FEATURE_MAX_NUM + 1];
+/*N17 code for HQ-305986 by xm tianye9 at 2023/07/05 end*/
+	int fake_bat_cycle;
+	int fake_cycle_count;
+	enum smooth_flag s_flag;
+
+	/*
+	 * gold: Type-C connection detection. While the screen is off and no
+	 * audio plays, the port stops toggling as a dual-role port when
+	 * nothing is attached, which saves power.
+	 */
+	struct {
+		int enable;
+		int screen_on;
+		int audio_on;
+		struct tcpc_device *tcpc;
+		struct notifier_block disp_nb;
+	} cid;
 };
 
 struct mtk_battery_manager {
@@ -1456,6 +1442,8 @@ struct mtk_battery_manager {
 	int disable_quick_shutdown;
 	int vsys_det_voltage1;
 	int vsys_det_voltage2;
+	/* gold: the constant charge current asked for on the battery */
+	int const_current;
 };
 
 struct mtk_battery_sysfs_field_info {
@@ -1630,14 +1618,14 @@ extern void mtk_irq_thread_init(struct mtk_battery *gm);
 #define PMIC_MIN_VOL			33500
 
 /*ui_soc related */
-#define DIFFERENCE_FULL_CV		100 /*0.01%*/
+#define DIFFERENCE_FULL_CV		1000 /*0.01%*/
 #define PSEUDO1_EN				1
 #define PSEUDO100_EN			1
 #define PSEUDO100_EN_DIS		0
 
 #define DIFF_SOC_SETTING				50	/* 0.01% */
 #define DIFF_BAT_TEMP_SETTING			1
-#define DIFF_BAT_TEMP_SETTING_C			1
+#define DIFF_BAT_TEMP_SETTING_C			10
 #define DISCHARGE_TRACKING_TIME			10
 #define CHARGE_TRACKING_TIME			60
 #define DIFFERENCE_FULLOCV_VTH			1000/* 0.1mV */
@@ -1645,10 +1633,10 @@ extern void mtk_irq_thread_init(struct mtk_battery *gm);
 #define FULL_TRACKING_BAT_INT2_MULTIPLY 6
 
 /* pre tracking */
-#define FG_PRE_TRACKING_EN	0
+#define FG_PRE_TRACKING_EN	1
 #define VBAT2_DET_TIME		5
 #define VBAT2_DET_COUNTER	6
-#define VBAT2_DET_VOLTAGE1	34500
+#define VBAT2_DET_VOLTAGE1	34000
 #define VBAT2_DET_VOLTAGE2	30500
 #define VBAT2_DET_VOLTAGE3	35000
 #define VSYS_DET_VOLTAGE1	3100
@@ -1716,22 +1704,9 @@ extern void mtk_irq_thread_init(struct mtk_battery *gm);
 #define EXT_HWOCV_SWOCV_LT_TEMP		5
 
 /* fgc & fgv threshold */
-#define DYNAMIC_VC_DIFF_SEL		2
 #define DIFFERENCE_FGC_FGV_TH1		100
-#define DIFFERENCE_FGC_FGV_TH2		100
-#define DIFFERENCE_FGC_FGV_TH3		100
-#define DIFFERENCE_FGC_FGV_TH1_C	500
-#define DIFFERENCE_FGC_FGV_TH2_C	500
-#define DIFFERENCE_FGC_FGV_TH3_C	500
-#define DIFFERENCE_AGC_FGV_TH1		1000
-#define DIFFERENCE_AGC_FGV_TH2		1000
-#define DIFFERENCE_AGC_FGV_TH3		1000
-#define DIFFERENCE_AGC_FGV_TH1_C	1000
-#define DIFFERENCE_AGC_FGV_TH2_C	1000
-#define DIFFERENCE_AGC_FGV_TH3_C	1000
-#define DYNAMIC_VC_TEMP_DIFF		5
-#define DYNAMIC_VC_CYCLE_DIFF		100
-#define DYNAMIC_VC_FORCE_RL		0
+#define DIFFERENCE_FGC_FGV_TH2		500
+#define DIFFERENCE_FGC_FGV_TH3		300
 #define DIFFERENCE_FGC_FGV_TH_SOC1	7000
 #define DIFFERENCE_FGC_FGV_TH_SOC2	3000
 #define NAFG_TIME_SETTING			10
@@ -1786,20 +1761,6 @@ extern void mtk_irq_thread_init(struct mtk_battery *gm);
 
 #define SHUTDOWN_CAR_RATIO		1
 
-
-/* r_learning_releate */
-#define ENABLE_R_LEARNING 0
-#define RL_COUNT 10
-#define ENABLE_R_CHARGE 1
-#define RL_CYCLE_MIN 600
-#define RL_AGING_MAX 9500
-#define RL_IAVG_MIN 150
-#define RL_ENABLE_AGING 1
-#define RL_ENABLE_REVERSE 0
-#define ACTIVE_RL_REGION 3
-#define RL_GAIN_OFFSET_DIFF 1
-#define LOWER_SCORE_CYCLE 100
-#define RL_SCORE_TH 60
 
 /* different temp using different gauge 0% */
 #define MULTI_TEMP_GAUGE0		1
