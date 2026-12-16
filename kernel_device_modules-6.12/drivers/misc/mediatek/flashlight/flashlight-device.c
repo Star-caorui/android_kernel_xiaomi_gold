@@ -10,15 +10,6 @@ const struct flashlight_device_id flashlight_id[] = {
 	/* {TYPE, CT, PART, "NAME", CHANNEL, DECOUPLE} */
 	{0, 0, 0, "flashlights-rt4505", 0, 0},
 };
-#elif defined(CONFIG_MTK_FLASHLIGHT_SUBPMIC)
-const struct flashlight_device_id flashlight_id[] = {
-/*O7 code for HQ-390103 by changqi start*/
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-        {0, 0, 0, "flashlights-mt6789-o7", 0, 1},
-#endif
-};
-/*O7 code for HQ-390103 by changqi end*/
-/*O6 code for HQ-395030 by zhangweicheng end*/
 #elif defined(mt6757)
 	#if defined(evb6757p_dm_64) || defined(k57pv1_dm_64) || \
 	defined(k57pv1_64_baymo) || defined(k57pv1_dm_64_bif) || \
@@ -90,12 +81,6 @@ const struct flashlight_device_id flashlight_id[] = {
 const struct flashlight_device_id flashlight_id[] = {
 	/* {TYPE, CT, PART, "NAME", CHANNEL, DECOUPLE} */
 	{0, 0, 0, "flashlights-lm3642", 0, 0},
-};
-#elif IS_ENABLED(CONFIG_MTK_FLASHLIGHT_OCP81375)
-const struct flashlight_device_id flashlight_id[] = {
-	/* {TYPE, CT, PART, "NAME", CHANNEL, DECOUPLE} */
-	{0, 0, 0, "flashlights-ocp81375", 1, 1},
-	/* {0, 1, 0, "flashlights-ocp81375", 1, 0}, */
 };
 #else
 const struct flashlight_device_id flashlight_id[] = {
