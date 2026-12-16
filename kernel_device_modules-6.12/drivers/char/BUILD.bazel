@@ -1,0 +1,25 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = [
+        "Kconfig",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "xlogchar",
+    srcs = [
+        "xlogchar.c",
+    ],
+    hdrs = [
+        "xlogchar.h",
+    ],
+    includes = ["."],
+)

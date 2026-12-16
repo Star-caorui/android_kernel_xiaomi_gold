@@ -5,3 +5,9 @@
 
 source "$(KCONFIG_EXT_PREFIX)drivers/char/hw_random/Kconfig"
 source "$(KCONFIG_EXT_PREFIX)drivers/char/rpmb/Kconfig"
+
+config XLOGCHAR
+	tristate "Xiaomi xlog character device"
+	default n
+	help
+	  Character device /dev/xlog for Xiaomi audio and diagnostic logging.
