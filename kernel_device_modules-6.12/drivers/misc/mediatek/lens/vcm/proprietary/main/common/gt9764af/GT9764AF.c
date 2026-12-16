@@ -36,9 +36,12 @@ static spinlock_t *g_pAF_SpinLock;
 
 static unsigned long g_u4AF_INF;
 static unsigned long g_u4AF_MACRO = 1023;
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 start.*/
 static unsigned long g_u4TargetPosition;
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 end.*/
 static unsigned long g_u4CurrPosition;
 
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 start.*/
 static int i2c_read(u8 a_u2Addr, u8 *a_puBuff)
 {
 	int i4RetValue = 0;
@@ -78,6 +81,7 @@ static int s4AF_WriteReg(u16 a_u2Data)
 	}
 	return 0;
 }
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 end.*/
 
 static inline int getAFInfo(__user struct stAF_MotorInfo *pstMotorInfo)
 {
@@ -102,14 +106,13 @@ static inline int getAFInfo(__user struct stAF_MotorInfo *pstMotorInfo)
 	return 0;
 }
 
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 start.*/
 static int initdrv(void)
 {
 	int i4RetValue = 0;
 	char puSendCmdArray[7][2] = {
 	{0x02, 0x01}, {0x02, 0x00}, {0xFE, 0xFE},
-/*O7 code for HQ-404434 by liuzhihui at 20240801 start*/
-	{0x02, 0x02}, {0x06, 0x40}, {0x07, 0x07}, {0xFE, 0xFE},
-/*O7 code for HQ-404434 by liuzhihui at 20240801 end*/
+	{0x02, 0x02}, {0x06, 0x40}, {0x07, 0x6C}, {0xFE, 0xFE},
 	};
 	unsigned char cmd_number;
 	LOG_INF("InitDrv[1] %p, %p\n", &(puSendCmdArray[1][0]),
@@ -150,7 +153,7 @@ static inline int moveAF(unsigned long a_u4Position)
 			g_u4CurrPosition = 0;
 			spin_unlock(g_pAF_SpinLock);
 		}
-
+/*N17 code for HQ-296581 by jixinji at 2023.05.31 start.*/
 		if (a_u4Position > 750) {
 			int CntStep = a_u4Position - 750;
 			int Position = 750;
@@ -176,7 +179,7 @@ static inline int moveAF(unsigned long a_u4Position)
 			CntStep -= PerStep;
 			}
 		}
-
+/*N17 code for HQ-296581 by jixinji at 2023.05.31 end.*/
 		spin_lock(g_pAF_SpinLock);
 		*g_pAF_Opened = 2;
 		spin_unlock(g_pAF_SpinLock);
@@ -196,6 +199,7 @@ static inline int moveAF(unsigned long a_u4Position)
 	}
 	return ret;
 }
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 end.*/
 
 static inline int setAFInf(unsigned long a_u4Position)
 {
@@ -253,99 +257,82 @@ long GT9764AF_Ioctl(struct file *a_pstFile, unsigned int a_u4Command,
 /* 2.Shut down the device on last close. */
 /* 3.Only called once on last time. */
 /* Q1 : Try release multiple times. */
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 start.*/
 int GT9764AF_Release(struct inode *a_pstInode, struct file *a_pstFile)
 {
+	int ret = 0;
+
 	LOG_INF("Start\n");
 	if (*g_pAF_Opened == 2)
 	{
-	    int ret = 0;
 	    unsigned long af_step = 50;
 	    unsigned long nextPosition = 0;
 	    unsigned long endPos = 512;
 	    // >512 multiple times
 	    // first step move fast
-/*O7 code for HQ-403831 by liuzhihui at 20240827 start*/
-/*O7 code for HQ-403831 by liuzhihui at 20240909 start*/
-	    if (g_u4CurrPosition > endPos)
-		{
-		if (g_u4CurrPosition > 700)
-		{
-		    nextPosition = 700;
+	    if (g_u4CurrPosition > endPos) {
+		if (g_u4CurrPosition > 800) {
+		    nextPosition = 800;
 		    LOG_INF("0:nextPosition = %lu g_u4CurrPosition = %lu g_u4AF_MACRO = %lu", nextPosition, g_u4CurrPosition,g_u4AF_MACRO);
-		    if (s4AF_WriteReg((unsigned short)nextPosition) == 0)
-			{
+		    if (s4AF_WriteReg((unsigned short)nextPosition) == 0) {
 			g_u4CurrPosition = nextPosition;
 			ret = 0;
-		    }
-			else
-			{
+		    } else {
 			LOG_INF("set I2C failed when moving the motor\n");
 			ret = -1;
 		    }
-			mdelay(10);
 		}
-
-		while (g_u4CurrPosition > endPos + af_step)
-		{
+		mdelay(3);
+		while (g_u4CurrPosition > endPos + af_step) {
+		    if (g_u4CurrPosition > 700) {
+			af_step = 50;
+		    }
 		    nextPosition = g_u4CurrPosition - af_step;
 		    LOG_INF("1:af_step = %lu g_u4CurrPosition = %lu", af_step, g_u4CurrPosition);
-		    if (s4AF_WriteReg((unsigned short)nextPosition) == 0)
-			{
+		    if (s4AF_WriteReg((unsigned short)nextPosition) == 0) {
 			g_u4CurrPosition = nextPosition;
 			ret = 0;
-		    }
-			else
-			{
+		    } else {
 			LOG_INF("set I2C failed when moving the motor\n");
 			ret = -1;
 			break;
 		    }
-		    mdelay(10);
+		    mdelay(3);
 		}
-
-		}
-
-		else if (g_u4CurrPosition < endPos)
+		} else if (g_u4CurrPosition < endPos)
 		    // <512 multiple times
 		    // first step move fast
-		    if (g_u4CurrPosition < 400)
-			{
-			nextPosition = 400;
+		    if (g_u4CurrPosition > 300) {
+			nextPosition = 300;
 			LOG_INF("0:nextPosition = %lu g_u4CurrPosition = %lu g_u4AF_MACRO = %lu", nextPosition, g_u4CurrPosition,g_u4AF_MACRO);
-			if (s4AF_WriteReg((unsigned short)nextPosition) == 0)
-			{
+			if (s4AF_WriteReg((unsigned short)nextPosition) == 0) {
 			    g_u4CurrPosition = nextPosition;
-			ret = 0;
-			}
-			else
-			{
+			    ret = 0;
+			} else {
 			    LOG_INF("set I2C failed when moving the motor\n");
 			    ret = -1;
 			}
-			mdelay(10);
 		    }
-
-				while (g_u4CurrPosition < endPos - af_step)
-		   {
-			nextPosition = g_u4CurrPosition + af_step;
+		    mdelay(3);
+		while (g_u4CurrPosition < endPos - af_step) {
+		    if (g_u4CurrPosition > 400) {
+			af_step = 50;
+		    }
+		    nextPosition = g_u4CurrPosition + af_step;
 		    LOG_INF("1:af_step = %lu g_u4CurrPosition = %lu", af_step, g_u4CurrPosition);
-		    if (s4AF_WriteReg((unsigned short)nextPosition) == 0)
-			{
+		    if (s4AF_WriteReg((unsigned short)nextPosition) == 0) {
 			g_u4CurrPosition = nextPosition;
 			ret = 0;
-		    }
-			else
-			{
+		    } else {
 			LOG_INF("set I2C failed when moving the motor\n");
 			ret = -1;
 			break;
 		    }
-		    mdelay(10);
+		    mdelay(3);
 		}
 		LOG_INF("Wait\n");
 	}
-/*O7 code for HQ-403831 by liuzhihui at 20240909 end*/
-/*O7 code for HQ-403831 by liuzhihui at 20240827 end*/
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 end.*/
 	if (*g_pAF_Opened) {
 		LOG_INF("Free\n");
 
@@ -355,7 +342,7 @@ int GT9764AF_Release(struct inode *a_pstInode, struct file *a_pstFile)
 	}
 
 	LOG_INF("End\n");
-	return 0;
+	return ret;
 }
 
 int GT9764AF_SetI2Cclient(struct i2c_client *pstAF_I2Cclient,
@@ -364,8 +351,10 @@ int GT9764AF_SetI2Cclient(struct i2c_client *pstAF_I2Cclient,
 	g_pstAF_I2Cclient = pstAF_I2Cclient;
 	g_pAF_SpinLock = pAF_SpinLock;
 	g_pAF_Opened = pAF_Opened;
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 start.*/
 	g_pstAF_I2Cclient->addr = AF_I2C_SLAVE_ADDR;
 	g_pstAF_I2Cclient->addr = g_pstAF_I2Cclient->addr >> 1;
+/*N17 code for HQ-296316 by jixinji at 2023.05.23 end.*/
 	return 1;
 }
 
