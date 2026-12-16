@@ -399,6 +399,11 @@ struct tcpc_device {
 	struct ratelimit_state alert_rs;
 	bool alert_ratelimited;
 	bool user_complete;
+	/*
+	 * gold: set by the gauge while the screen is off and no audio plays;
+	 * the port goes back to sink only when it is unplugged
+	 */
+	bool screen_and_audio_off;
 };
 
 #define to_tcpc_device(obj) container_of(obj, struct tcpc_device, dev)
