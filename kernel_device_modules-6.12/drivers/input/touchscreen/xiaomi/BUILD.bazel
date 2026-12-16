@@ -1,5 +1,6 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
 load("@mgk_info//:kernel_version.bzl","kernel_version")
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
 package(
@@ -23,4 +24,5 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/misc/xiaomi/miev:miev".format(kernel_version),
     ],
     hdrs = glob(["**/*.h"]),
+    out = "xiaomi_touch.ko" if "gold.config" in DEFCONFIG_OVERLAYS else None,
 )
