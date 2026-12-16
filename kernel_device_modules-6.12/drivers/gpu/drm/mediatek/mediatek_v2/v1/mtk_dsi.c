@@ -601,6 +601,54 @@ static void mtk_dsi_mask(struct mtk_dsi *dsi, u32 offset, u32 mask, u32 data)
 
 #define CHK_SWITCH(a, b)  ((a == 0) ? b : a)
 
+int panel_event;
+EXPORT_SYMBOL(panel_event);
+static struct mipi_dsi_device *dsi_panel_device;
+static struct mtk_dsi *g_prim_dsi;
+static DEFINE_MUTEX(prim_panel_lock);
+static struct delayed_work mtk_drm_suspend_delayed_work;
+static struct wakeup_source *prim_panel_wakelock;
+
+int mtk_drm_early_resume(int timeout)
+{
+	if (!g_prim_dsi) {
+		pr_err("[XMFP]: %s: invalid primary dsi\n", __func__);
+		return -EINVAL;
+	}
+	mutex_lock(&prim_panel_lock);
+	if (prim_panel_wakelock)
+		__pm_stay_awake(prim_panel_wakelock);
+	panel_event = 1;
+	g_prim_dsi->panel_event = 1;
+	if (dsi_panel_device) {
+		pr_info("[XMFP]: %s panel_event=%d, dev_name = %s\n", __func__,
+			panel_event, dev_name(&dsi_panel_device->dev));
+		sysfs_notify(&dsi_panel_device->dev.kobj, NULL, "panel_event");
+	}
+	if (timeout > 0)
+		schedule_delayed_work(&mtk_drm_suspend_delayed_work,
+				      msecs_to_jiffies(timeout));
+	else if (prim_panel_wakelock)
+		__pm_relax(prim_panel_wakelock);
+	mutex_unlock(&prim_panel_lock);
+	return 1;
+}
+EXPORT_SYMBOL(mtk_drm_early_resume);
+
+static void mtk_drm_suspend_delayed_work_handle(struct work_struct *work)
+{
+	mutex_lock(&prim_panel_lock);
+	panel_event = 0;
+	if (g_prim_dsi)
+		g_prim_dsi->panel_event = 0;
+	pr_info("[XMFP]: %s panel_event=%d\n", __func__, panel_event);
+	if (dsi_panel_device)
+		sysfs_notify(&dsi_panel_device->dev.kobj, NULL, "panel_event");
+	if (prim_panel_wakelock)
+		__pm_relax(prim_panel_wakelock);
+	mutex_unlock(&prim_panel_lock);
+}
+
 static bool mtk_dsi_doze_state(struct mtk_dsi *dsi)
 {
 	struct drm_crtc *crtc = dsi->encoder.crtc;
@@ -7301,6 +7349,14 @@ static int mtk_dsi_create_conn_enc(struct drm_device *drm, struct mtk_dsi *dsi)
 	struct mtk_ddp_comp *comp = &dsi->ddp_comp;
 	int possible_crtcs = 0;
 
+	if (comp->id == DDP_COMPONENT_DSI0) {
+		g_prim_dsi = dsi;
+		if (!prim_panel_wakelock)
+			prim_panel_wakelock = wakeup_source_register(NULL, "prim_panel_wakelock");
+		INIT_DELAYED_WORK(&mtk_drm_suspend_delayed_work,
+				  mtk_drm_suspend_delayed_work_handle);
+	}
+
 	ret = drm_encoder_init(drm, &dsi->encoder, &mtk_dsi_encoder_funcs,
 			       DRM_MODE_ENCODER_DSI, NULL);
 	if (ret) {
@@ -7345,6 +7401,15 @@ err_encoder_cleanup:
 
 static void mtk_dsi_destroy_conn_enc(struct mtk_dsi *dsi)
 {
+	if (dsi == g_prim_dsi) {
+		cancel_delayed_work_sync(&mtk_drm_suspend_delayed_work);
+		if (prim_panel_wakelock) {
+			__pm_relax(prim_panel_wakelock);
+			wakeup_source_unregister(prim_panel_wakelock);
+			prim_panel_wakelock = NULL;
+		}
+		g_prim_dsi = NULL;
+	}
 	drm_encoder_cleanup(&dsi->encoder);
 	/* Skip connector cleanup if creation was delegated to the bridge */
 	if (dsi->conn.dev)
@@ -8731,6 +8796,8 @@ static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
 	dsi->mode_flags = device->mode_flags;
 	/* ********Panel Master********** */
 	dsi->dev_for_PM = device;
+	if (dsi->ddp_comp.id == DDP_COMPONENT_DSI0)
+		dsi_panel_device = device;
 	/* ******end Panel Master**** */
 	if (dsi->conn.dev)
 		drm_helper_hpd_irq_event(dsi->conn.dev);
