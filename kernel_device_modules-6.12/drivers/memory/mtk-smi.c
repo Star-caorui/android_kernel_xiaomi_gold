@@ -4646,6 +4646,8 @@ static int __maybe_unused mtk_smi_larb_suspend_pm_ops(struct device *dev)
 
 static const struct dev_pm_ops smi_larb_pm_ops = {
 	SET_RUNTIME_PM_OPS(mtk_smi_larb_suspend_pm_ops, mtk_smi_larb_resume_pm_ops, NULL)
+	SET_LATE_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend,
+				     pm_runtime_force_resume)
 };
 
 static struct platform_driver mtk_smi_larb_driver = {
@@ -6241,6 +6243,8 @@ static int __maybe_unused mtk_smi_common_suspend_pm_ops(struct device *dev)
 
 static const struct dev_pm_ops smi_common_pm_ops = {
 	SET_RUNTIME_PM_OPS(mtk_smi_common_suspend_pm_ops, mtk_smi_common_resume_pm_ops, NULL)
+	SET_LATE_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend,
+				     pm_runtime_force_resume)
 };
 
 static inline struct mtk_smi *get_smi_from_dev(struct device *dev)
