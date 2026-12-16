@@ -2,5 +2,6 @@
 
 source "drivers/misc/mediatek/Kconfig"
 source "drivers/misc/hq_typec/Kconfig"
+source "drivers/misc/hq_notifier/Kconfig"
 source "drivers/misc/xiaomi/Kconfig"
 source "drivers/misc/perfhelper/Kconfig"
