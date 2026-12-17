@@ -243,6 +243,11 @@ ifneq ($(filter SOC2_1X1,$(MTK_COMBO_CHIP)),)
         CONFIG_MTK_WIFI_APFV6_SUPPORT=y
         CONFIG_MTK_WIFI_APF_GET_CAPABILITY=y
         ccflags-y += -DCFG_APF_BUFF_LEN=4096
+    else ifneq ($(filter 6833, $(WLAN_CHIP_ID)),)
+        CONFIG_MTK_WIFI_PKT_OFLD_SUPPORT=y
+        CONFIG_MTK_WIFI_APF_SUPPORT=y
+        ccflags-y += -DCFG_SUPPORT_MDDP_AOR=0
+        ccflags-y += -DCFG_SUPPORT_MDDP_SHM=0
     else
         ccflags-y += -DCFG_SUPPORT_MDDP_AOR=0
         ccflags-y += -DCFG_SUPPORT_MDDP_SHM=0
