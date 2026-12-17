@@ -14,7 +14,6 @@
 #include <linux/mtk_vcu_controls.h>
 #include "mtk_vcodec_fence.h"
 #include "mtk_vcodec_dec_pm.h"
-#include "mtk_vcodec_dec_pm_plat.h"
 #include "mtk_vcodec_dec.h"
 #include "mtk_vcodec_drv.h"
 #include "mtk_vcodec_intr.h"
@@ -65,7 +64,7 @@ static void handle_query_cap_ack_msg(struct vdec_vcu_inst *vcu,
 			size * MTK_MAX_DEC_CODECS_SUPPORT);
 		break;
 	case GET_PARAM_VDEC_CAP_MAX_BUF_INFO:
-		size = sizeof(struct v4l2_vdec_max_buf_info);
+		size = sizeof(struct vdec_max_buf_info);
 		memcpy((void *)&mtk_vdec_max_buf_info, data,
 			size);
 		break;
@@ -86,7 +85,7 @@ static void check_error_code(struct vdec_inst *inst, unsigned int hw_id)
 		return;
 
 	mtk_vcodec_debug(inst, "hw_id %d get error_code %d", hw_id, inst->vsi->dec.error_code[hw_id]);
-	mtk_vdec_queue_error_code_event(inst->ctx, inst->vsi->dec.error_code[hw_id], hw_id);
+	mtk_vdec_queue_error_code_event(inst->ctx, inst->vsi->dec.error_code[hw_id]);
 }
 
 static int check_codec_id(struct vdec_vcu_ipi_ack *msg, unsigned int fmt, unsigned int svp)
@@ -286,33 +285,29 @@ int vcu_dec_ipi_handler(void *data, unsigned int len, void *priv)
 			break;
 		case VCU_IPIMSG_DEC_LOCK_LAT:
 			vdec_decode_prepare(vcu->ctx, MTK_VDEC_LAT);
-			vdec_dvfs_qos_ctrl(vcu->ctx, true, 0, MTK_VDEC_LAT);
 			atomic_set(&dev->dec_hw_active[MTK_VDEC_LAT], 1);
 			ret = 1;
 			break;
 		case VCU_IPIMSG_DEC_UNLOCK_LAT:
-			vdec_dvfs_qos_ctrl(vcu->ctx, false, 0, MTK_VDEC_LAT);
 			atomic_set(&dev->dec_hw_active[MTK_VDEC_LAT], 0);
 			vdec_decode_unprepare(vcu->ctx, MTK_VDEC_LAT);
 			ret = 1;
 			break;
 		case VCU_IPIMSG_DEC_LOCK_CORE:
 			if (msg->payload) {
-				mtk_vcodec_dec_clock_on(&vcu->ctx->dev->pm, MTK_VDEC_CORE);
+				mtk_vcodec_dec_pw_on(&vcu->ctx->dev->pm);
 				dev->dec_ao_pw_cnt++;
 			} else {
 				vdec_decode_prepare(vcu->ctx, MTK_VDEC_CORE);
 				atomic_set(&dev->dec_hw_active[MTK_VDEC_CORE], 1);
-				vdec_dvfs_qos_ctrl(vcu->ctx, true, 0, MTK_VDEC_CORE);
 			}
 			ret = 1;
 			break;
 		case VCU_IPIMSG_DEC_UNLOCK_CORE:
 			if (msg->payload) {
 				dev->dec_ao_pw_cnt--;
-				mtk_vcodec_dec_clock_off(&vcu->ctx->dev->pm, MTK_VDEC_CORE);
+				mtk_vcodec_dec_pw_off(&vcu->ctx->dev->pm);
 			} else {
-				vdec_dvfs_qos_ctrl(vcu->ctx, false, 0, MTK_VDEC_CORE);
 				atomic_set(&dev->dec_hw_active[MTK_VDEC_CORE], 0);
 				vdec_decode_unprepare(vcu->ctx, MTK_VDEC_CORE);
 			}

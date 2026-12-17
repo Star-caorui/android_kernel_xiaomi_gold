@@ -49,16 +49,12 @@ int venc_if_dev_ctx_init(struct mtk_vcodec_dev *dev)
 	struct mtk_vcodec_ctx *ctx = &dev->dev_ctx;
 	struct venc_inst *inst = NULL;
 
-	vcodec_trace_begin_func();
-
 	inst = kzalloc(sizeof(struct venc_inst), GFP_KERNEL);
-	if (inst == NULL) {
-		vcodec_trace_end();
+	if (inst == NULL)
 		return -ENOMEM;
-	}
 	dev->id_counter++;
-	if (dev->id_counter <= 0)
-		dev->id_counter = 1;
+	if (dev->id_counter == 0)
+		dev->id_counter++;
 	ctx->id = dev->id_counter;
 	inst->ctx = ctx;
 	inst->vcu_inst.ctx = ctx;
@@ -78,7 +74,6 @@ int venc_if_dev_ctx_init(struct mtk_vcodec_dev *dev)
 	mtk_vcodec_add_ctx_list(ctx);
 	mtk_v4l2_debug(0, "[%d] init drv_handle = 0x%lx", ctx->id, ctx->drv_handle);
 
-	vcodec_trace_end();
 	return 0;
 }
 
@@ -127,8 +122,6 @@ int venc_if_get_param(struct mtk_vcodec_ctx *ctx, enum venc_get_param_type type,
 			     type == GET_PARAM_VENC_CAP_FRAME_SIZES ||
 			     type == GET_PARAM_VENC_CAP_COMMON);
 
-	vcodec_trace_begin_func();
-
 	if (is_query_cap && ctx->dev_ctx != NULL) {
 		ctx = ctx->dev_ctx;
 		mtk_v4l2_debug(0, "type %d drv_handle = 0x%lx", type, ctx->drv_handle);
@@ -141,7 +134,6 @@ int venc_if_get_param(struct mtk_vcodec_ctx *ctx, enum venc_get_param_type type,
 	else
 		ret = -EINVAL;
 
-	vcodec_trace_end();
 	return ret;
 }
 
@@ -153,8 +145,6 @@ int venc_if_set_param(struct mtk_vcodec_ctx *ctx,
 			    type == VENC_SET_PARAM_VCP_LOG_INFO ||
 			    type == VENC_SET_PARAM_VCU_VPUD_LOG ||
 			    type == VENC_SET_PARAM_CONFIG);
-
-	vcodec_trace_begin_func();
 
 	if (is_set_prop && ctx->dev_ctx != NULL) {
 		ctx = ctx->dev_ctx;
@@ -168,7 +158,6 @@ int venc_if_set_param(struct mtk_vcodec_ctx *ctx,
 	else
 		ret = -EINVAL;
 
-	vcodec_trace_end();
 	return ret;
 }
 
@@ -176,79 +165,77 @@ void venc_encode_prepare(void *ctx_prepare,
 	unsigned int core_id, unsigned long *flags)
 {
 	struct mtk_vcodec_ctx *ctx = (struct mtk_vcodec_ctx *)ctx_prepare;
-	struct mtk_vcodec_dev *dev;
 
-	if (ctx == NULL || core_id >= MTK_VENC_HW_NUM || ctx->dev->power_in_vcp)
+	if (ctx == NULL || core_id >= MTK_VENC_HW_NUM)
 		return;
-	dev = ctx->dev;
 
-	mutex_lock(&dev->pw_mutex);
-	spin_lock_irqsave(&dev->irqlock, *flags);
-	dev->curr_enc_ctx[core_id] = ctx;
-	spin_unlock_irqrestore(&dev->irqlock, *flags);
-	mtk_vcodec_enc_clock_on(ctx, core_id, false);
-	if (!mtk_vcodec_is_vcp(MTK_INST_ENCODER) && ctx->dev->enc_irq[core_id] > 0 && dev->pw_cnt[core_id] == 0)
+	mutex_lock(&ctx->hw_status);
+	spin_lock_irqsave(&ctx->dev->irqlock, *flags);
+	ctx->dev->curr_enc_ctx[core_id] = ctx;
+	spin_unlock_irqrestore(&ctx->dev->irqlock, *flags);
+	mtk_vcodec_enc_clock_on(ctx, core_id);
+	if (!mtk_vcodec_is_vcp(MTK_INST_ENCODER))
 		enable_irq(ctx->dev->enc_irq[core_id]);
 	if (core_id == MTK_VENC_CORE_0) {
-		mtk_venc_dvfs_check_boost(dev); // enable only when mmdvfs_in_adaptive == 1
+		mtk_venc_dvfs_check_boost(ctx->dev); // enable only when mmdvfs_in_adaptive == 1
 		/*
 		 *	In SWRGO, BW needs to request in both VCP and kernel
 		 *	In mp, BW only request in vcp, modify the following pmqos code segment
 		 *	by using if (!qos->need_smi_monitor) in mp branch
 		 */
-		mtk_venc_pmqos_lock_unlock(dev, true);
-		mtk_venc_pmqos_monitor(dev, VCODEC_SMI_MONITOR_START);
+		mtk_venc_pmqos_lock_unlock(ctx->dev, true);
+		mtk_venc_pmqos_monitor(ctx->dev, VCODEC_SMI_MONITOR_START);
 		mtk_venc_pmqos_frame_req(ctx);
-		mtk_venc_pmqos_lock_unlock(dev, false);
-	}
-	dev->pw_cnt[core_id]++;
-	vcodec_trace_count_fmt(dev->pw_cnt[core_id], "VENC_HW_CORE_%d", core_id);
-	mutex_unlock(&dev->pw_mutex);
-}
+		mtk_venc_pmqos_lock_unlock(ctx->dev, false);
 
-static void venc_encode_unprepare_no_lock(void *ctx_unprepare,
-	unsigned int core_id, unsigned long *flags)
-{
-	struct mtk_vcodec_ctx *ctx = (struct mtk_vcodec_ctx *)ctx_unprepare;
-	struct mtk_vcodec_dev *dev;
-
-	if (ctx == NULL || core_id >= MTK_VENC_HW_NUM || ctx->dev->power_in_vcp)
-		return;
-	dev = ctx->dev;
-
-	if (dev->pw_cnt[core_id] == 0) {
-		mtk_v4l2_err("HW not prepared, pw_cnt[%d] = %d",
-			core_id, dev->pw_cnt[core_id]);
-		return;
-	}
-	dev->pw_cnt[core_id]--;
-	vcodec_trace_count_fmt(dev->pw_cnt[core_id], "VENC_HW_CORE_%d", core_id);
-	if (core_id == MTK_VENC_CORE_0) {
-		mtk_venc_pmqos_lock_unlock(dev, true);
-		mtk_venc_pmqos_monitor(ctx->dev, VCODEC_SMI_MONITOR_STOP);
-		mtk_venc_pmqos_lock_unlock(dev, false);
-	}
-	if (!mtk_vcodec_is_vcp(MTK_INST_ENCODER) && dev->enc_irq[core_id] > 0 && dev->pw_cnt[core_id] == 0)
-		disable_irq(dev->enc_irq[core_id]);
-	mtk_vcodec_enc_clock_off(ctx, core_id, false);
-	spin_lock_irqsave(&dev->irqlock, *flags);
-	dev->curr_enc_ctx[core_id] = NULL;
-	spin_unlock_irqrestore(&dev->irqlock, *flags);
+		vcodec_trace_count("VENC_HW_CORE_0", 1);
+	} else
+		vcodec_trace_count("VENC_HW_CORE_1", 1);
+	mutex_unlock(&ctx->hw_status);
 }
 
 void venc_encode_unprepare(void *ctx_unprepare,
 	unsigned int core_id, unsigned long *flags)
 {
 	struct mtk_vcodec_ctx *ctx = (struct mtk_vcodec_ctx *)ctx_unprepare;
-	struct mtk_vcodec_dev *dev;
 
-	if (ctx == NULL)
+	if (ctx == NULL || core_id >= MTK_VENC_HW_NUM)
 		return;
-	dev = ctx->dev;
 
-	mutex_lock(&dev->pw_mutex);
-	venc_encode_unprepare_no_lock(ctx_unprepare, core_id, flags);
-	mutex_unlock(&dev->pw_mutex);
+	mutex_lock(&ctx->hw_status);
+	if (ctx->dev->enc_sem[core_id].count != 0) {
+		mtk_v4l2_debug(0, "HW not prepared, enc_sem[%d].count = %d",
+			core_id, ctx->dev->enc_sem[core_id].count);
+		mutex_unlock(&ctx->hw_status);
+		return;
+	}
+	if (core_id == MTK_VENC_CORE_0) {
+		mtk_venc_pmqos_lock_unlock(ctx->dev, true);
+		mtk_venc_pmqos_monitor(ctx->dev, VCODEC_SMI_MONITOR_STOP);
+		mtk_venc_pmqos_lock_unlock(ctx->dev, false);
+		vcodec_trace_count("VENC_HW_CORE_0", 0);
+	} else
+		vcodec_trace_count("VENC_HW_CORE_1", 0);
+
+	if (!mtk_vcodec_is_vcp(MTK_INST_ENCODER))
+		disable_irq(ctx->dev->enc_irq[core_id]);
+	mtk_vcodec_enc_clock_off(ctx, core_id);
+	spin_lock_irqsave(&ctx->dev->irqlock, *flags);
+	ctx->dev->curr_enc_ctx[core_id] = NULL;
+	spin_unlock_irqrestore(&ctx->dev->irqlock, *flags);
+	mutex_unlock(&ctx->hw_status);
+}
+
+void venc_encode_pmqos_gce_begin(void *ctx_begin,
+	unsigned int core_id, int job_cnt)
+{
+	//mtk_venc_pmqos_gce_flush(ctx_begin, core_id, job_cnt);
+}
+
+void venc_encode_pmqos_gce_end(void *ctx_end,
+	unsigned int core_id, int job_cnt)
+{
+	//mtk_venc_pmqos_gce_done(ctx_end, core_id, job_cnt);
 }
 
 int venc_if_encode(struct mtk_vcodec_ctx *ctx,
@@ -258,18 +245,13 @@ int venc_if_encode(struct mtk_vcodec_ctx *ctx,
 {
 	int ret = 0;
 
-	vcodec_trace_begin_func();
-
-	if (ctx->drv_handle == 0) {
-		vcodec_trace_end();
+	if (ctx->drv_handle == 0)
 		return 0;
-	}
 
 	//vcodec_trace_begin
 	ret = ctx->enc_if->encode(ctx->drv_handle, opt, frm_buf, bs_buf, result);
 	//vcodec_trace_end();
 
-	vcodec_trace_end();
 	return ret;
 }
 
@@ -277,10 +259,8 @@ int venc_if_deinit(struct mtk_vcodec_ctx *ctx)
 {
 	int ret = 0;
 
-	vcodec_trace_begin_func();
 	if (ctx->drv_handle == 0) {
 		mtk_venc_deinit_ctx_pm(ctx);
-		vcodec_trace_end();
 		return 0;
 	}
 
@@ -290,25 +270,34 @@ int venc_if_deinit(struct mtk_vcodec_ctx *ctx)
 
 	mtk_venc_deinit_ctx_pm(ctx);
 
-	vcodec_trace_end();
 	return ret;
 }
 
 void venc_check_release_lock(void *ctx_check)
 {
 	struct mtk_vcodec_ctx *ctx = (struct mtk_vcodec_ctx *)ctx_check;
-	struct mtk_vcodec_dev *dev = ctx->dev;
 	unsigned long flags;
 	int i;
 
-	mutex_lock(&dev->pw_mutex);
 	for (i = 0; i < MTK_VENC_HW_NUM; i++) {
-		while (dev->pw_cnt[i] > 0) {
-			mtk_v4l2_err("[%d] daemon killed when holding lock %d (pw_cnt %d)",
-				ctx->id, i, dev->pw_cnt[i]);
-			venc_encode_unprepare_no_lock(ctx, i, &flags);
+		if (ctx->core_locked[i] == 1) {
+			venc_encode_unprepare(ctx, i, &flags);
+			mtk_v4l2_err("[%d] daemon killed when holding lock %d", ctx->id, i);
 		}
 	}
-	mutex_unlock(&dev->pw_mutex);
 }
 
+int venc_lock(void *ctx_lock, int core_id, bool sec)
+{
+	struct mtk_vcodec_ctx *ctx = (struct mtk_vcodec_ctx *)ctx_lock;
+
+	return mtk_venc_lock(ctx, core_id, sec);
+
+}
+
+void venc_unlock(void *ctx_unlock, int core_id)
+{
+	struct mtk_vcodec_ctx *ctx = (struct mtk_vcodec_ctx *)ctx_unlock;
+
+	mtk_venc_unlock(ctx, core_id);
+}

@@ -15,7 +15,7 @@
 #define MTK_MAX_ENC_CODECS_SUPPORT       (64)
 #define VENC_MAX_FB_NUM              VIDEO_MAX_FRAME
 #define VENC_MAX_BS_NUM              VIDEO_MAX_FRAME
-#define VENC_CONFIG_LENGTH               (2048)
+#define VENC_CONFIG_LENGTH               (512)
 
 /**
  * enum venc_ipi_msg_id - message id between AP and VCU
@@ -66,8 +66,6 @@ enum venc_ipi_msg_id {
 	AP_IPIMSG_ENC_CHECK_CODEC_ID_DONE,
 	AP_IPIMSG_ENC_GET_BS_BUFFER_DONE,
 	AP_IPIMSG_ENC_SMI_BUS_DUMP_DONE,
-
-	VCU_ASYNCIPIMSG_ENC_PUT_FRAME_BUFFER = VCU_IPIMSG_VENC_SEND_ASYNC_BASE
 };
 
 /* enum venc_get_param_type - The type of set parameter used in
@@ -75,20 +73,16 @@ enum venc_ipi_msg_id {
  * GET_PARAM_VENC_CAP_SUPPORTED_FORMATS: get codec supported format capability
  * GET_PARAM_VENC_CAP_FRAME_SIZES:
  *         get codec supported frame size & alignment info
- * GET_PARAM_VENC_HW_TIME: get hw time
- * GET_PARAM_VENC_HW_TIME_FOR_SMI_MONITOR: get hw time for smi monitor in kernel
  */
 enum venc_get_param_type {
 	GET_PARAM_VENC_CAP_SUPPORTED_FORMATS,
 	GET_PARAM_VENC_CAP_FRAME_SIZES,
-	GET_PARAM_VENC_CAP_COMMON,
-	/** only for kernel **/
 	GET_PARAM_FREE_BUFFERS,
 	GET_PARAM_ROI_RC_QP,
 	GET_PARAM_RESOLUTION_CHANGE,
+	GET_PARAM_VENC_CAP_COMMON,
+	/** only for kernel **/
 	GET_PARAM_VENC_PWR_CTRL,
-	GET_PARAM_VENC_HW_TIME,
-	GET_PARAM_VENC_HW_TIME_FOR_SMI_MONITOR,
 	GET_PARAM_VENC_VCU_VPUD_LOG
 };
 
@@ -152,11 +146,6 @@ enum venc_set_param_type {
 	VENC_SET_PARAM_ADJUST_CHROMQA_QP,
 	VENC_SET_PARAM_MBRC_TKSPD,
 	VENC_SET_PARAM_CONFIG,
-	VENC_SET_PARAM_ADAB_INFO,
-	VENC_SET_PARAM_I_FRM_SZ_CTRL,
-	VENC_SET_PARAM_COMPATIBILITY_OPTION,
-	VENC_SET_PARAM_TIMING_INFO,
-	VENC_SET_PARAM_THERMAL_THROTTLE,
 };
 
 #define VENC_MSG_AP_SEND_PREFIX	\
@@ -514,7 +503,6 @@ struct venc_vcu_config {
 	__u32 max_h;
 	__u32 num_b_frame;
 	__u32 slbc_ready;
-	__u32 slbc_cpu_used_performance;
 	__u32 i_qp;
 	__u32 p_qp;
 	__u32 b_qp;
@@ -526,7 +514,7 @@ struct venc_vcu_config {
 	__u32 i_p_qp_delta;
 	__u32 qp_control_mode;
 	__u32 frame_level_qp;
-	__s32 highquality;
+	__u32 highquality;
 	__u32 dummynal;
 	__u32 slbc_addr;
 	__u32 wpp_mode;
@@ -546,8 +534,8 @@ struct venc_vcu_config {
 	__u32 target_bw_factor;
 	__u8 cpu_hint;
 	__u32 mlvec_mode;
-	struct v4l2_mtk_color_desc color_desc;
-	struct v4l2_venc_multi_ref multi_ref;
+	struct mtk_color_desc color_desc;
+	struct mtk_venc_multi_ref multi_ref;
 	struct mtk_venc_vui_info vui_info;
 	__s32 qpvbr_upper_enable;
 	__s32 qpvbr_qp_upper_threshold;
@@ -561,17 +549,10 @@ struct venc_vcu_config {
 	__s32 ifrm_q_ltr;
 	__s32 pfrm_q_ltr;
 	__s32 bfrm_q_ltr;
-	struct v4l2_venc_visual_quality visual_quality;
-	struct v4l2_venc_init_qp init_qp;
-	struct v4l2_venc_frame_qp_range frame_qp_range;
-	struct v4l2_venc_nal_length nal_length;
-	__u8 use_clean_gop;
-	struct v4l2_venc_adab_info adab_info;
-	struct v4l2_venc_i_frame_size_control i_frm_sz_ctrl;
-	__u32 compatibility_option;
-	__u32 timing_info;
-	__u32 multiplex_record_enable;
-	__u32 multiplex_record_param[MTK_VENC_MULTIPLEX_RECORD_PARAM_SZ];
+	struct mtk_venc_visual_quality visual_quality;
+	struct mtk_venc_init_qp init_qp;
+	struct mtk_venc_frame_qp_range frame_qp_range;
+	struct mtk_venc_nal_length nal_length;
 };
 
 /**
@@ -655,29 +636,18 @@ struct venc_vsi {
 	struct ring_input_list list_free;
 	struct venc_info       venc;
 	__u32 sync_mode;
-	__u8  query_encode_param;
 	__u32 meta_size;
 	__u64 meta_addr;
 	__u32 meta_offset;
-	__u8  put_async_handling;
-	__u8  is_aosp_qpmap;
 	__u32 qpmap_size;
 	__u64 qpmap_addr;
-	__u32 adab_size;
-	__u64 adab_addr;
-	__u32 qprects_size;
-	__u64 qprects_addr;
-	__u32 qprects_meta_size;
 	__u64 dynamicparams_addr;
 	__u32 dynamicparams_size;
 	__u32 dynamicparams_offset;
 	__u64 general_buf_dma;
 	__s32 general_buf_fd;
 	__u32 general_buf_size;
-	__u32 hw_proc_cnt[MTK_VENC_HW_NUM];
-	__u32 hw_proc_time[MTK_VENC_HW_NUM];
-	__u32 hw_proc_cnt_for_smi_monitor[MTK_VENC_HW_NUM];
-	__u32 hw_proc_time_for_smi_monitor[MTK_VENC_HW_NUM];
+	__u32 reserved;
 };
 
 struct venc_common_vsi {
