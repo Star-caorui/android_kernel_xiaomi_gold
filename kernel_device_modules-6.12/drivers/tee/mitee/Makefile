@@ -10,9 +10,10 @@ mitee-y :=	src/bench.o \
 			src/device.o \
 			src/mitee_memlog.o \
 			src/rpc.o \
-			src/bench.o \
 			src/shm_pool.o \
 			src/supp.o \
 			src/tee/tee_core.o \
 			src/tee/tee_shm_pool.o \
 			src/tee/tee_shm.o
+
+ccflags-y += -I$(src)/include -I$(src)/include/tee
