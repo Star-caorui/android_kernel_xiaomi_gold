@@ -248,12 +248,14 @@ int mtk_cooler_char_curr_init(void)
 {
 	int err = 0;
 
+	/* The thermal core reads max_state once, when the cooler registers. */
+	max_char_curr_index = CHAR_CURR_TABLE_INDEX;
+
 	err = mtk_cooler_char_curr_register_ltf();
 	if (err)
 		goto err_unreg;
 
 	proc_create("thm_char_curr", 0444, NULL, &_cl_char_curr_fops);
-	max_char_curr_index = CHAR_CURR_TABLE_INDEX;
 	g_thm_en_charging = 1;
 
 	mtkcooler_char_curr_late_init();
