@@ -1278,6 +1278,38 @@ local_defines_6789 = local_defines_connv1 + [
     "CFG_MTK_MDDP_SUPPORT=1",
 ])
 
+# Name: 6833
+# Description:
+srcs_6833 = srcs_connv1 + [
+    "os/linux/plat/mt6833/plat_priv.c",
+    "chips/soc2_1x1/soc2_1x1.c",
+]
+
+local_defines_6833 = local_defines_connv1 + [
+    "SOC2_1X1",
+    "CONFIG_MTK_WIFI_VHT80",
+    "CFG_SUPPORT_MDDP_AOR=0",
+    "CFG_SUPPORT_MDDP_SHM=0",
+    "CFG_SUPPORT_PKT_OFLD=1",
+    "CFG_SUPPORT_APF=1",
+    "CFG_SUPPORT_APF_GET_CAPABILITY=0",
+    "CFG_SUPPORT_APFV6=0",
+    "CFG_SUPPORT_MULTI_APF=0",
+    "CFG_SUPPORT_SAP_RPS=0",
+    "CFG_SUPPORT_SAP_SUSPEND=0",
+    "CFG_SUPPORT_SAP_CH_SEL=0",
+    "CFG_SUPPORT_MDNS_ALLOWLIST=0",
+    "CFG_SUPPORT_IGMP_OFLD=0",
+    "CFG_SUPPORT_RA_OFLD=0",
+    "CFG_SUPPORT_DBDC_DOWNGRADE_NSS=0",
+    "CFG_SUPPORT_DBDC_DOWNGRADE_BW=0",
+    "CFG_WLAN_LK_FWDL_SUPPORT=0",
+] + ([
+    "CFG_MTK_MDDP_SUPPORT=0",
+] if "wifionly.config" in DEFCONFIG_OVERLAYS else [
+    "CFG_MTK_MDDP_SUPPORT=1",
+])
+
 # Name: 6855
 # Description:
 srcs_6855 = srcs_connv1 + [
@@ -1503,6 +1535,7 @@ local_defines_6993_6653_mcl50 = local_defines_6993_6653 + [
 #
 extra_copts = {
     "6789" : copts_connv1,
+    "6833" : copts_connv1,
     "6855" : copts_connv1,
     "6895" : copts_connv2,
     "6858" : copts_connv2,
@@ -1517,6 +1550,7 @@ extra_copts = {
 
 extra_header_deps = {
     "6789" : header_deps_connv1,
+    "6833" : header_deps_connv1,
     "6855" : header_deps_connv1,
     "6895" : header_deps_connv2,
     "6858" : header_deps_connv2,
@@ -1531,6 +1565,7 @@ extra_header_deps = {
 
 extra_ko_deps = {
 	"6789" : ko_deps_connv1,
+    "6833" : ko_deps_connv1,
     "6855" : ko_deps_connv1,
     "6895" : ko_deps_connv2,
     "6858" : ko_deps_connv2,
@@ -1545,6 +1580,7 @@ extra_ko_deps = {
 
 extra_srcs = {
     "6789" : srcs_6789,
+    "6833" : srcs_6833,
     "6855" : srcs_6855,
     "6895" : srcs_6895,
     "6858" : srcs_6858,
@@ -1559,6 +1595,7 @@ extra_srcs = {
 
 extra_includes = {
     "6789" : include_connv1,
+    "6833" : include_connv1,
     "6855" : include_connv1,
     "6895" : include_connv2,
     "6858" : include_connv2,
@@ -1573,6 +1610,7 @@ extra_includes = {
 
 extra_local_defines = {
     "6789" : local_defines_6789,
+    "6833" : local_defines_6833,
     "6855" : local_defines_6855,
     "6895" : local_defines_6895,
     "6858" : local_defines_6858,

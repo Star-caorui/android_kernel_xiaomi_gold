@@ -192,7 +192,7 @@ def gen4m_modules(platforms):
                 "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
                 "//kernel_device_modules-{}/drivers/misc/mediatek/mddp:mddp_headers".format(kernel_version),
                 "//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_header".format(kernel_version),
-            ] + ([ ] if "entry_level.config" in DEFCONFIG_OVERLAYS else [
+            ] + ([ ] if ("entry_level.config" in DEFCONFIG_OVERLAYS or "mt6833_overlay.config" in DEFCONFIG_OVERLAYS or "gold.config" in DEFCONFIG_OVERLAYS) else [
                 "//kernel_device_modules-{}/drivers/misc/mediatek/mbraink/bridge:mtk_mbraink_bridge_headers".format(kernel_version),
             ]),
 
@@ -204,7 +204,7 @@ def gen4m_modules(platforms):
                 "//kernel_device_modules-{}/drivers/soc/mediatek:mtk-dvfsrc".format(kernel_version),
                 "//kernel_device_modules-{}/drivers/misc/mediatek/mddp:mddp".format(kernel_version),
                 "//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_md_all".format(kernel_version),
-            ] + ([ ] if "entry_level.config" in DEFCONFIG_OVERLAYS else [
+            ] + ([ ] if ("entry_level.config" in DEFCONFIG_OVERLAYS or "mt6833_overlay.config" in DEFCONFIG_OVERLAYS or "gold.config" in DEFCONFIG_OVERLAYS) else [
                 "//kernel_device_modules-{}/drivers/misc/mediatek/mbraink/bridge:mtk_mbraink_bridge".format(kernel_version),
             ]),
         )
