@@ -142,7 +142,7 @@ source "$(KCONFIG_EXT_PREFIX)/drivers/trusty/Kconfig"
 
 source "$(KCONFIG_EXT_PREFIX)drivers/power/supply/hq_chg/Kconfig"
 
-source "$(KCONFIG_EXT_PREFIX)drivers/misc/mediatek/kswapd_aff/Kconfig
+source "$(KCONFIG_EXT_PREFIX)drivers/misc/mediatek/kswapd_aff/Kconfig"
 
 source "$(KCONFIG_EXT_PREFIX)drivers/misc/hqsysfs/Kconfig"
 
