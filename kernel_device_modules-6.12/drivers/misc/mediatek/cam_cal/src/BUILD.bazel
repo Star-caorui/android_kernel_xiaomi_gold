@@ -41,13 +41,16 @@ define_mgk_ddk_ko(
     hdrs = glob([
         "**/*.h"
     ]),
-    # copts = [
-    #     "-I$(DEVICE_MODULES_PATH)/drivers/i2c/busses",
-    # ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/i2c/busses",
+    ],
     includes = [
         ".",
         "common/v2",
         "custom",
+    ],
+    local_defines = [
+        "NO_I2C_MTK",
     ],
 )
 
