@@ -25,11 +25,15 @@
 #if IS_ENABLED(CONFIG_MTK_CHARGER)
 #include "charger_class.h"
 #include "mtk_charger.h"
-#include "mtk_chg_type_det.h"
 #endif
 #include <tcpm.h>
 
 #include <linux/mfd/mt6360-private.h>
+
+/* gold: Huaqin's soft HVDCP and float charger detection */
+#define MT6360_PMU_CHG_CTRL11		0x31B
+#define MT6360_PMU_QC_STATUS1		0x328
+#define FLOAT_DELAY_TIME		2000
 
 static bool dbg_log_en = true;
 module_param(dbg_log_en, bool, 0644);
@@ -230,7 +234,7 @@ static const struct linear_range mt6360_chg_range[MT6360_RANGE_MAX] = {
 	MT6360_LINEAR_RANGE(MT6360_RANGE_IRCMP_R, 0, 0, 0x07, 25000),
 	MT6360_LINEAR_RANGE(MT6360_RANGE_VCLAMP, 0, 0, 0x07, 32000),
 	MT6360_LINEAR_RANGE(MT6360_RANGE_PUMPX20, 5500000, 0, 0x1D, 500000),
-	MT6360_LINEAR_RANGE(MT6360_RANGE_AICC_VTH, 3900000, 0, 0x5F, 100000),
+	MT6360_LINEAR_RANGE(MT6360_RANGE_AICC_VTH, 3900000, 0, 0x51, 10000),
 };
 
 #define PHY_MODE_BC11_SET 1
@@ -297,6 +301,9 @@ struct mt6360_chg_info {
 	u32 zcv;
 	u32 ichg;
 	u32 ichg_dis_chg;
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 start*/
+	u8 float_count;
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 end*/
 	u8 chip_rev;
 
 	/* boot_mode */
@@ -305,9 +312,16 @@ struct mt6360_chg_info {
 
 	/* Charger type detection */
 	struct mutex chgdet_lock;
-	int attach;
+	bool attach;
 	bool pwr_rdy;
 	bool bc12_en;
+/*N17 code for HQ-293343 by miaozhichao at 2023/5/1 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	bool rerun_apsd;
+	bool hvdcp_disable;
+	struct delayed_work get_hvdcp_work;
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/5/1 end*/
 	int psy_usb_type;
 	atomic_t tcpc_attach;
 
@@ -332,6 +346,9 @@ struct mt6360_chg_info {
 	/* unfinish pe pattern */
 	struct workqueue_struct *pe_wq;
 	struct work_struct pe_work;
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 start*/
+	struct delayed_work second_detect_work;
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 end*/
 	u8 ctd_dischg_status;
 	/* otg_vbus */
 	struct regulator_dev *otg_rdev;	};
@@ -387,7 +404,9 @@ static const struct mt6360_chg_platform_data def_platform_data = {
 	.mivr = 4400000,		/* uV */
 	.cv = 4350000,			/* uA */
 	.ieoc = 250000,			/* uA */
-	.safety_timer = 12,		/* hour */
+/*N17 code for HQHW-4734 by yeyinzi at 2023/08/05 start*/
+	.safety_timer = 20,		/* hour */
+/*N17 code for HQHW-4734 by yeyinzi at 2023/08/05 end*/
 #ifdef CONFIG_MTK_BIF_SUPPORT
 	.ircmp_resistor = 0,		/* uohm */
 	.ircmp_vclamp = 0,		/* uV */
@@ -562,20 +581,81 @@ static inline int mt6360_get_ieoc(struct mt6360_chg_info *mci, u32 *uA)
 		*uA = value;
 	return 0;
 }
+/*N17 code for HQHW-4192 by miaozhichao at 2023/6/28 start*/
+int pre_stat = 0;
+int cur_stat = 0;
 
-static inline int mt6360_get_charging_status(
+static int mt6360_get_charging_status(
 					struct mt6360_chg_info *mci,
 					enum mt6360_charging_status *chg_stat)
 {
 	int ret = 0;
-	unsigned int regval;
+	unsigned int regval = 0;
+	union power_supply_propval val;
+	union power_supply_propval vbat_val;
+	struct power_supply *psy;
 
+	psy = power_supply_get_by_name("battery");
+	if (psy == NULL)
+		return -ENODEV;
+	ret = power_supply_get_property(psy,POWER_SUPPLY_PROP_TEMP, &val);
+	val.intval = val.intval / 10;
+	ret = power_supply_get_property(psy,POWER_SUPPLY_PROP_VOLTAGE_NOW, &vbat_val);
+	vbat_val.intval = vbat_val.intval / 1000;
 	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_STAT, &regval);
 	if (ret < 0)
 		return ret;
+
 	*chg_stat = (regval & MT6360_CHG_STAT_MASK) >> MT6360_CHG_STAT_SHFT;
+
+	if (*chg_stat == MT6360_CHG_STATUS_DONE) {
+	   pre_stat = *chg_stat ;
+	}
+	cur_stat = *chg_stat;
+	if (pre_stat == MT6360_CHG_STATUS_DONE && cur_stat == MT6360_CHG_STATUS_PROGRESS) {
+		if(val.intval >= 48 && val.intval <= 58) {
+				if(vbat_val.intval >= 3960) {
+					*chg_stat = MT6360_CHG_STATUS_DONE;
+					pre_stat = *chg_stat;
+				} else {
+					pre_stat = *chg_stat;
+				}
+		}
+/* N17 code for HQHW-4496 by tongjiacheng at 20230713 start */
+		if (val.intval < 0) {
+			if(vbat_val.intval >= 4380) {
+					*chg_stat = MT6360_CHG_STATUS_DONE;
+					pre_stat = *chg_stat;
+			} else {
+					pre_stat = *chg_stat;
+			}
+		}
+	}
+
+	if (val.intval < 0)
+		regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL11, 0x03, 0x03);
+/*N17 code for HQ-319807 by yeyinzi at 2023/08/29 start*/
+	else if((0 <= val.intval) && (val.intval < 10))
+		regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL11, 0x03, 0x01);
+/*N17 code for HQ-319807 by yeyinzi at 2023/08/29 end*/
+	else
+		regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL11, 0x03, 0x00);
+/* N17 code for HQHW-4496 by tongjiacheng at 20230713 end */
+/* N17 code for HQHW-4608 by tongjiacheng at 20230714 start */
+	if (cur_stat == MT6360_CHG_STATUS_DONE &&
+		mci->psy_usb_type == POWER_SUPPLY_USB_TYPE_ACA) {
+			dev_info(mci->dev, "%s hvdcp charging done, switch to dcp\n", __func__);
+			ret = regmap_write(mci->regmap, MT6360_PMU_QC_STATUS1, 0x15);		//switch to dp06dm00
+			if (ret < 0)
+				dev_err(mci->dev, "%s switch dcp fail\n", __func__);
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
+			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
+	}
+/* N17 code for HQHW-4608 by tongjiacheng at 20230714 end */
+	dev_info(mci->dev, "%s: cur_stat:%d pre_stat:%d chg_stat:%d\n", __func__, cur_stat,pre_stat,*chg_stat);
 	return 0;
 }
+/*N17 code for HQHW-4192 by miaozhichao at 2023/6/28 end*/
 
 static inline int mt6360_is_charger_enabled(struct mt6360_chg_info *mci,
 					    bool *en)
@@ -703,6 +783,12 @@ static bool is_usb_rdy(struct device *dev)
 	return ready;
 }
 
+/*N17 code for HQ-293343 by miaozhichao at 2023/5/1 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+#define	DP_DM_CTL_N		0x00
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/5/1 end*/
+
 static int __mt6360_enable_usbchgen(struct mt6360_chg_info *mci, bool en)
 {
 	int i, ret = 0;
@@ -762,6 +848,21 @@ static int __mt6360_enable_usbchgen(struct mt6360_chg_info *mci, bool en)
 			dev_info(mci->dev, "%s: CDP free\n", __func__);
 	}
 	mt6360_set_usbsw_state(mci, usbsw);
+
+/*N17 code for HQ-293343 by miaozhichao at 2023/5/1 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	if (mci->rerun_apsd) {
+		ret = regmap_write(mci->regmap, MT6360_PMU_QC_STATUS1, DP_DM_CTL_N);
+		dev_info(mci->dev, "%s: clear DP_DM_CTRL for rerun apsd.\n", __func__);
+		msleep(50);
+		ret = regmap_update_bits(mci->regmap, MT6360_PMU_DEVICE_TYPE,
+					 MT6360_USBCHGEN_MASK, 0);
+		dev_info(mci->dev, "%s: MT6360_PMU_DEVICE_TYPE 0 for rerun apsd.\n", __func__);
+		msleep(50);
+	}
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/5/1 end*/
+
 	ret = regmap_update_bits(mci->regmap, MT6360_PMU_DEVICE_TYPE,
 				 MT6360_USBCHGEN_MASK, en ? 0xff : 0);
 	if (ret >= 0)
@@ -781,7 +882,7 @@ static int mt6360_enable_usbchgen(struct mt6360_chg_info *mci, bool en)
 
 static int mt6360_chgdet_pre_process(struct mt6360_chg_info *mci)
 {
-	int attach = ATTACH_TYPE_NONE;
+	bool attach = false;
 
 	if (IS_ENABLED(CONFIG_TCPC_CLASS))
 		attach = atomic_read(&mci->tcpc_attach);
@@ -796,34 +897,128 @@ static int mt6360_chgdet_pre_process(struct mt6360_chg_info *mci)
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_SDP;
 		power_supply_changed(mci->psy);
 		return 0;
-	} else if (attach > ATTACH_TYPE_PD) {
-		dev_notice(mci->dev, "%s: PD Attach\n", __func__);
-		mci->attach = attach;
-		switch (attach) {
-		case ATTACH_TYPE_PD_SDP:
-			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB;
-			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_SDP;
-			break;
-		case ATTACH_TYPE_PD_DCP:
-			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
-			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
-			break;
-		case ATTACH_TYPE_PD_NONSTD:
-		default:
-			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB;
-			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
-			break;
-		}
-		power_supply_changed(mci->psy);
-		return 0;
 	}
 	return __mt6360_enable_usbchgen(mci, attach);
 }
 
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 start*/
+static int mt6360_rerun_apsd(struct charger_device *chg_dev, bool en);
+static void mt6360_second_detect_work(struct work_struct *work)
+{
+	struct mt6360_chg_info *mci = container_of(work,
+					struct mt6360_chg_info, second_detect_work.work);
+	dev_info(mci->dev, "%s: enter!\n", __func__);
+	mt6360_rerun_apsd(mci->chg_dev, false);
+
+	if (mci->float_count < 4 && (mci->psy_desc.type == POWER_SUPPLY_TYPE_USB) &&
+            				(mci->psy_usb_type == POWER_SUPPLY_USB_TYPE_DCP)) {
+		schedule_delayed_work(&mci->second_detect_work,
+							msecs_to_jiffies(FLOAT_DELAY_TIME));
+		mci->float_count++;
+	}
+}
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 end*/
+
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+#define	DP_06_DM_06		0x16
+#define	DP_33_DM_06		0x18
+#define	HVDCP_VBUS_LOW_LIMIT	3000
+#define	HVDCP_VBUS_HIGH_LIMIT	7200
+#define	HVDCP_DPDM_DELAY_1S	1500
+
+static int mt6360_get_vbus(struct charger_device *chg_dev, u32 *vbus);
+static void mt6360_get_hvdcp_work(struct work_struct *work)
+{
+	int ret, i;
+	u32 vbus;
+	/*N17 code for HQ-295607 by miaozhichao at 2023/5/9 start*/
+	struct mtk_charger *info;
+	struct power_supply *psy;
+	int ta_type;
+	/*N17 code for HQ-295607 by miaozhichao at 2023/5/9 end*/
+	struct mt6360_chg_info *mci = container_of(work,
+			struct mt6360_chg_info, get_hvdcp_work.work);
+	/*N17 code for HQ-295607 by miaozhichao at 2023/5/9 start*/
+	psy = power_supply_get_by_name("mtk-master-charger");
+	if (!psy) {
+		dev_err(mci->dev, "%s get charger psy fail\n", __func__);
+		schedule_delayed_work(&mci->get_hvdcp_work,
+						msecs_to_jiffies(HVDCP_DPDM_DELAY_1S));
+
+	}
+	info = power_supply_get_drvdata(psy);
+	/* No HVDCP on a PD source */
+	ta_type = adapter_dev_get_property(info->select_adapter, CAP_TYPE);
+	dev_info(mci->dev, "%s: ta_type:%d\n", __func__, ta_type);
+	/*N17 code for HQ-295607 by miaozhichao at 2023/5/9 end*/
+	if (!mci->attach) {
+		mci->psy_desc.type = POWER_SUPPLY_TYPE_UNKNOWN;
+		dev_info(mci->dev, "%s: mci->attach=0, stop hvdcp_work.\n", __func__);
+		goto out;
+	}
+	/*N17 code for HQ-295607 by miaozhichao at 2023/5/9 start*/
+	if (!mci->hvdcp_disable && ta_type != MTK_PD && ta_type != MTK_PD_APDO) {
+		ret = regmap_write(mci->regmap, MT6360_PMU_QC_STATUS1, DP_33_DM_06);
+		msleep(300);
+	/*N17 code for HQ-295607 by miaozhichao at 2023/5/9 end*/
+	} else {
+		dev_info(mci->dev, "%s: hvdcp_disable.\n", __func__);
+		mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
+		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
+		goto out;
+	}
+	for (i = 0; i < 3; i++) {
+		if (!mci->attach) {
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_UNKNOWN;
+			dev_info(mci->dev, "%s: mci->attach=0, stop hvdcp_work.\n", __func__);
+			goto out;
+		}
+		ret = mt6360_get_vbus(mci->chg_dev, &vbus);
+		if (ret < 0)
+			dev_err(mci->dev, "%s: get vbus adc fail\n", __func__);
+		vbus = vbus / 1000;
+		dev_info(mci->dev, "%s:%d: get vbus=%d.\n", __func__, i, vbus);
+		if (vbus > HVDCP_VBUS_HIGH_LIMIT)
+			break;
+		msleep(30);
+	}
+
+	if (mci->attach) {
+		if (vbus > HVDCP_VBUS_HIGH_LIMIT) {
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_ACA;
+			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_ACA;
+			dev_info(mci->dev, "%s: Get QC2 succ.\n", __func__);
+		} else if (vbus > HVDCP_VBUS_LOW_LIMIT) {
+			ret = regmap_write(mci->regmap, MT6360_PMU_QC_STATUS1, DP_06_DM_06);
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
+			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
+			dev_info(mci->dev, "%s: No QC2, Get DCP.\n", __func__);
+		} else {
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_UNKNOWN;
+			ret = regmap_write(mci->regmap, MT6360_PMU_QC_STATUS1, DP_DM_CTL_N);
+			dev_info(mci->dev, "%s:next: No Vbus, plug out.\n", __func__);
+			ret = __mt6360_enable_usbchgen(mci, false);
+			if (ret < 0)
+				dev_notice(mci->dev, "%s: disable chgdet fail\n",
+					   __func__);
+		}
+	} else {
+		mci->psy_desc.type = POWER_SUPPLY_TYPE_UNKNOWN;
+		dev_info(mci->dev, "%s: mci->attach=0, stop hvdcp_work.\n", __func__);
+	}
+out:
+	power_supply_changed(mci->psy);
+	dev_info(mci->dev, "%s: Update psy_chg_type:%d.\n",
+			__func__, mci->psy_desc.type);
+}
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
+
 static int mt6360_chgdet_post_process(struct mt6360_chg_info *mci)
 {
-	int ret = 0, attach = ATTACH_TYPE_NONE;
-	bool inform_psy = true;
+	int ret = 0;
+	bool attach = false, inform_psy = true;
 	u8 usb_status = MT6360_CHG_TYPE_NOVBUS;
 	unsigned int regval;
 
@@ -831,21 +1026,32 @@ static int mt6360_chgdet_post_process(struct mt6360_chg_info *mci)
 		attach = atomic_read(&mci->tcpc_attach);
 	else
 		attach = mci->pwr_rdy;
-	if (mci->attach == attach) {
-		dev_info(mci->dev, "%s: attach(%d) is the same\n",
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+	if (mci->attach == attach
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+		&& !mci->rerun_apsd
+#endif
+		) {
+		dev_info(mci->dev, "%s: attach(%d) is the same, needn't rerun_apsd.\n",
 				    __func__, attach);
 		inform_psy = !attach;
 		goto out;
 	}
 	mci->attach = attach;
-	dev_info(mci->dev, "%s: attach = %d\n", __func__, attach);
+	dev_info(mci->dev, "%s: mci->attach = %d\n", __func__, attach);
 	/* Plug out during BC12 */
 	if (!attach) {
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+		mci->attach = attach;
+		dev_info(mci->dev, "%s: mci->attach=%d.\n", __func__, mci->attach);
+		ret = regmap_write(mci->regmap, MT6360_PMU_QC_STATUS1, DP_DM_CTL_N);
+#endif
 		dev_info(mci->dev, "%s: Charger Type: UNKONWN\n", __func__);
 		mci->psy_desc.type = POWER_SUPPLY_TYPE_UNKNOWN;
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
 		goto out;
 	}
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
 	/* Plug in */
 	ret = regmap_read(mci->regmap, MT6360_PMU_USB_STATUS1, &regval);
 	if (ret < 0)
@@ -867,6 +1073,11 @@ static int mt6360_chgdet_post_process(struct mt6360_chg_info *mci)
 			  "%s: Charger Type: NONSTANDARD_CHARGER\n", __func__);
 		mci->psy_desc.type = POWER_SUPPLY_TYPE_USB;
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 start*/
+		if (!delayed_work_pending(&mci->second_detect_work))
+			schedule_delayed_work(&mci->second_detect_work,
+					msecs_to_jiffies(0));
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 end*/
 		break;
 	case MT6360_CHG_TYPE_CDP:
 		dev_info(mci->dev,
@@ -875,11 +1086,28 @@ static int mt6360_chgdet_post_process(struct mt6360_chg_info *mci)
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_CDP;
 		break;
 	case MT6360_CHG_TYPE_DCP:
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+		if (!mci->hvdcp_disable) {
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
+			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
+			dev_info(mci->dev, "%s: start QC2 retry.\n", __func__);
+			if (!delayed_work_pending(&mci->get_hvdcp_work))
+				schedule_delayed_work(&mci->get_hvdcp_work,
+						msecs_to_jiffies(HVDCP_DPDM_DELAY_1S));
+		} else {
+			mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
+			mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
+			dev_info(mci->dev, "%s: hvdcp_disable.\n", __func__);
+		}
+#else
 		dev_info(mci->dev,
 			  "%s: Charger Type: STANDARD_CHARGER\n", __func__);
 		mci->psy_desc.type = POWER_SUPPLY_TYPE_USB_DCP;
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_DCP;
 		break;
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
 	}
 out:
 	if (!attach) {
@@ -887,10 +1115,24 @@ out:
 		if (ret < 0)
 			dev_notice(mci->dev, "%s: disable chgdet fail\n",
 				   __func__);
-	} else if (mci->psy_desc.type != POWER_SUPPLY_TYPE_USB_DCP)
-		mt6360_set_usbsw_state(mci, MT6360_USBSW_USB);
+	} 
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	else if (mci->psy_desc.type != POWER_SUPPLY_TYPE_USB_DCP 
+			&& mci->psy_desc.type != POWER_SUPPLY_TYPE_USB_ACA)
+#else
+	else if (mci->psy_desc.type != POWER_SUPPLY_TYPE_USB_DCP)
+#endif
+			mt6360_set_usbsw_state(mci, MT6360_USBSW_USB);
 	if (!inform_psy)
 		return ret;
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	if (mci->rerun_apsd) {
+		mci->rerun_apsd = false;
+		dev_info(mci->dev, "%s: clear rerun_apsd.\n", __func__);
+	}
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
 	power_supply_changed(mci->psy);
 	return ret;
 }
@@ -986,6 +1228,9 @@ static int __mt6360_enable(struct mt6360_chg_info *mci, bool en)
 	u32 ichg_ramp_t = 0;
 
 	mt_dbg(mci->dev, "%s: en = %d\n", __func__, en);
+/*N17 code for HQ-306722 by xm tianye9 at 2023/07/08 start*/
+	dev_info(mci->dev,"N17 in %s, set charger en =%d\n", __func__, en);
+/*N17 code for HQ-306722 by xm tianye9 at 2023/07/08 end*/
 
 	/* Workaround for vsys overshoot */
 	mutex_lock(&mci->ichg_lock);
@@ -1130,25 +1375,32 @@ static int __mt6360_get_adc(struct mt6360_chg_info *mci,
 	return 0;
 }
 
-static int __mt6360_enable_chg_type_det(struct mt6360_chg_info *mci, int attach)
+static int __mt6360_enable_chg_type_det(struct mt6360_chg_info *mci, bool en)
 {
 	int ret = 0;
 	struct mt6360_chg_platform_data *pdata = dev_get_platdata(mci->dev);
 
-	dev_info(mci->dev, "%s: attach = %d\n", __func__, attach);
+	dev_info(mci->dev, "%s: en = %d\n", __func__, en);
 
 	if (!IS_ENABLED(CONFIG_TCPC_CLASS) || pdata->bc12_sel != 0)
 		return ret;
 
 	mutex_lock(&mci->chgdet_lock);
-	if (atomic_read(&mci->tcpc_attach) == attach) {
-		dev_info(mci->dev, "%s attach(%d) is the same\n",
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	if (atomic_read(&mci->tcpc_attach) == en
+			&& !mci->rerun_apsd) {
+#else 
+	if (atomic_read(&mci->tcpc_attach) == en) {
+#endif
+		dev_info(mci->dev, "%s attach(%d) is the same,needn't rerun apsd.\n",
 			 __func__, atomic_read(&mci->tcpc_attach));
 		goto out;
 	}
-	atomic_set(&mci->tcpc_attach, attach);
-	ret = (attach ? mt6360_chgdet_pre_process :
-			mt6360_chgdet_post_process)(mci);
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
+	atomic_set(&mci->tcpc_attach, en);
+	ret = (en ? mt6360_chgdet_pre_process :
+		    mt6360_chgdet_post_process)(mci);
 out:
 	mutex_unlock(&mci->chgdet_lock);
 	return ret;
@@ -1330,7 +1582,8 @@ static int mt6360_set_ieoc(struct charger_device *chg_dev, u32 uA)
 static int mt6360_set_mivr(struct charger_device *chg_dev, u32 uV)
 {
 	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
-	u32 data = 0;
+	u32 aicc_vth = 0, data = 0;
+	u8 aicc_vth_sel = 0;
 	int ret = 0;
 
 	mt_dbg(mci->dev, "%s: mivr = %d\n", __func__, uV);
@@ -1340,12 +1593,13 @@ static int mt6360_set_mivr(struct charger_device *chg_dev, u32 uV)
 		return -EINVAL;
 	}
 
+	aicc_vth = uV + 200000;
 	linear_range_get_selector_within(
-		&mt6360_chg_range[MT6360_RANGE_AICC_VTH], uV + 200000, &data);
+		&mt6360_chg_range[MT6360_RANGE_AICC_VTH], aicc_vth, &data);
 	ret = regmap_update_bits(mci->regmap,
 				 MT6360_PMU_CHG_CTRL16,
 				 MT6360_AICC_VTH_MASK,
-				 data << MT6360_AICC_VTH_SHFT);
+				 aicc_vth_sel << MT6360_AICC_VTH_SHFT);
 	if (ret < 0)
 		return ret;
 
@@ -1521,7 +1775,7 @@ static inline int mt6360_post_aicc_measure(struct charger_device *chg_dev,
 
 	mt_dbg(mci->dev,
 		"%s: post_aicc = (%d, %d, %d)\n", __func__, start, stop, step);
-	for (cur = start; cur < stop; cur += step) {
+	for (cur = start; cur < (stop + step); cur += step) {
 		/* set_aicr to cur */
 		ret = mt6360_set_aicr(chg_dev, cur + step);
 		if (ret < 0)
@@ -1769,6 +2023,29 @@ static int mt6360_enable_chg_type_det(struct charger_device *chg_dev, bool en)
 
 	return __mt6360_enable_chg_type_det(mci, en);
 }
+
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+static int mt6360_rerun_apsd(struct charger_device *chg_dev, bool en)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	int ret;
+	mci->hvdcp_disable = en;
+	dev_info(mci->dev, "%s: hvdcp_disable=%d, chg_type=%d.\n",
+			__func__, mci->hvdcp_disable, mci->psy_desc.type);
+	if ((mci->psy_usb_type != POWER_SUPPLY_USB_TYPE_SDP) ||(mci->psy_desc.type !=POWER_SUPPLY_TYPE_USB_CDP) ) {
+		mci->rerun_apsd = true;
+		mci->hvdcp_disable = en;
+		dev_info(mci->dev, "%s: rerurn apsd start.\n", __func__);
+		ret = mt6360_enable_chg_type_det(chg_dev, mci->rerun_apsd);
+	} else {
+		dev_info(mci->dev, "%s: chg_type needn't rerun apsd.\n", __func__);
+		ret = 0;
+	}
+	return ret;
+}
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
 
 static int mt6360_get_adc(struct charger_device *chg_dev, enum adc_channel chan,
 			  int *min, int *max)
@@ -2112,7 +2389,24 @@ static int mt6360_get_ctd_dischg_status(struct charger_device *chg_dev,
 	return 0;
 }
 
+/* N17 code for HQHW-4906 by p-gucheng at 20230812  start */
+static int mt6360_charger_get_online(struct mt6360_chg_info *mci, bool *val);
+static int mt6360_get_online(struct charger_device *chg_dev)
+{
+	struct mt6360_chg_info *mci = charger_get_data(chg_dev);
+	bool online = 0;
+
+	mt6360_charger_get_online(mci,  &online);
+
+	return online;
+}
+/* N17 code for HQHW-4906 by p-gucheng at 20230812  end */
+
 static const struct charger_ops mt6360_chg_ops = {
+	/* N17 code for HQHW-4906 by p-gucheng at 20230812  start */
+	/* cable online */
+	.get_online = mt6360_get_online,
+	/* N17 code for HQHW-4906 by p-gucheng at 20230812  end */
 	/* cable plug in/out */
 	.plug_in = mt6360_plug_in,
 	.plug_out = mt6360_plug_out,
@@ -2157,6 +2451,11 @@ static const struct charger_ops mt6360_chg_ops = {
 	.enable_discharge = mt6360_enable_discharge,
 	/* Charger type detection */
 	.enable_chg_type_det = mt6360_enable_chg_type_det,
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	.rerun_apsd = mt6360_rerun_apsd,
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
 	/* ADC */
 	.get_adc = mt6360_get_adc,
 	.get_vbus_adc = mt6360_get_vbus,
@@ -2441,6 +2740,21 @@ static irqreturn_t mt6360_pmu_chrdet_ext_evt_handler(int irq, void *data)
 	dev_info(mci->dev, "%s: pwr_rdy = %d\n", __func__, pwr_rdy);
 	if (ret < 0)
 		goto out;
+
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	if (!pwr_rdy) {
+		mci->attach = false;
+		mci->rerun_apsd = false;
+		dev_info(mci->dev, "%s: clear attach & rerun_apsd.\n", __func__);
+		cancel_delayed_work_sync(&mci->get_hvdcp_work);
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 start*/
+          	mci->float_count = 0;
+		cancel_delayed_work_sync(&mci->second_detect_work);
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 end*/
+	}
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
 	if (mci->pwr_rdy == pwr_rdy)
 		goto out;
 	mci->pwr_rdy = pwr_rdy;
@@ -2733,6 +3047,11 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
 
 	if (regmap_update_bits(mci->regmap, MT6360_PMU_FOD_CTRL, 0x40, 0) < 0)
 		dev_dbg(mci->dev, "%s: disable fod ctrl fail\n", __func__);
+	/* N17 code for HQHW-4950 by hankang at 20230820 start */
+	ret = __mt6360_set_ichg(mci, 500000);
+	if (ret < 0)
+		dev_err(mci->dev, "%s: set init ichg fail\n", __func__);
+	/* N17 code for HQHW-4950 by hankang at 20230820 end */
 
 	ret = mt6360_select_input_current_limit(mci, MT6360_IINLMTSEL_AICR);
 	if (ret < 0) {
@@ -2818,8 +3137,15 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
 				 0x62);
 
 	/* Disable TypeC OTP for check EVB version by TS pin */
-	return regmap_update_bits(mci->regmap, MT6360_PMU_TYPEC_OTP_CTRL,
-				  MT6360_TYPEC_OTP_EN_MASK, 0);
+	ret = regmap_update_bits(mci->regmap, MT6360_PMU_TYPEC_OTP_CTRL,
+				 MT6360_TYPEC_OTP_EN_MASK, 0);
+	/* N17 code for HQ-307331 by tongjiacheng at 20230726 start */
+	/* Init ichg to 500mA */
+	ret = __mt6360_set_ichg(mci, 500000);
+	if (ret < 0)
+		dev_err(mci->dev, "%s: set init ichg fail\n", __func__);
+	/* N17 code for HQ-307331 by tongjiacheng at 20230726 end */
+	return ret;
 }
 
 static int mt6360_set_shipping_mode(struct mt6360_chg_info *mci)
@@ -2836,7 +3162,9 @@ static int mt6360_set_shipping_mode(struct mt6360_chg_info *mci)
 		goto out;
 	}
 	/* enter shipping mode and disable cfo_en/chg_en */
-	ret = regmap_write(mci->regmap, MT6360_PMU_CHG_CTRL2, 0x80);
+/* N17 code for HQ-294995 by miaozhichao at 20230525 start */
+	ret = regmap_write(mci->regmap, MT6360_PMU_CHG_CTRL2, 0xc0);
+/* N17 code for HQ-294995 by miaozhichao at 20230525 end */
 	if (ret < 0)
 		dev_dbg(mci->dev,
 			"%s: fail to enter shipping mode\n", __func__);
@@ -2868,22 +3196,25 @@ static const DEVICE_ATTR_WO(shipping_mode);
 /* ======================= */
 /* MT6360 Power Supply Ops */
 /* ======================= */
-static int mt6360_charger_get_online(struct mt6360_chg_info *mci, int *val)
+static int mt6360_charger_get_online(struct mt6360_chg_info *mci,
+				     bool *val)
 {
 	int ret;
+	bool pwr_rdy;
 
 	if (IS_ENABLED(CONFIG_TCPC_CLASS)) {
-		*val = atomic_read(&mci->tcpc_attach);
+		pwr_rdy = atomic_read(&mci->tcpc_attach);
 	} else {
 		/*uvp_d_stat=true => vbus_on=1*/
-		ret = mt6360_get_chrdet_ext_stat(mci, (bool *)val);
+		ret = mt6360_get_chrdet_ext_stat(mci, &pwr_rdy);
 		if (ret < 0) {
 			dev_notice(mci->dev,
 				"%s: read uvp_d_stat fail\n", __func__);
 			return ret;
 		}
 	}
-	dev_info(mci->dev, "%s: online = %d\n", __func__, *val);
+	dev_info(mci->dev, "%s: online = %d\n", __func__, pwr_rdy);
+	*val = pwr_rdy;
 	return 0;
 }
 
@@ -2899,14 +3230,26 @@ static int mt6360_charger_get_property(struct power_supply *psy,
 {
 	struct mt6360_chg_info *mci = power_supply_get_drvdata(psy);
 	enum mt6360_charging_status chg_stat = MT6360_CHG_STATUS_MAX;
-	int ret = 0, attach = ATTACH_TYPE_NONE;
-	bool chg_en = false;
+/* N17 code for HQ-307354 by daijie at 20230728 start */
+	struct mtk_charger *info = NULL;
+	struct power_supply *chg_psy = NULL;
+	int ret = 0, pe5_state = 0;
+	bool pwr_rdy = false, chg_en = false;
 
-	dev_dbg(mci->dev, "%s: prop = %d\n", __func__, psp);
+	chg_psy = power_supply_get_by_name("mtk-master-charger");
+	if (!chg_psy) {
+		dev_err(mci->dev, "%s get charger psy fail\n", __func__);
+	}else{
+		info = (struct mtk_charger *) power_supply_get_drvdata(chg_psy);
+		if(!info)
+			dev_err(mci->dev, "%s get charger info fail\n", __func__);
+	}
+
+	dev_err(mci->dev, "%s: prop = %d\n", __func__, psp);
 	switch (psp) {
 	case POWER_SUPPLY_PROP_ONLINE:
-		ret = mt6360_charger_get_online(mci, &attach);
-		val->intval = attach;
+		ret = mt6360_charger_get_online(mci, &pwr_rdy);
+		val->intval = pwr_rdy;
 		break;
 	case POWER_SUPPLY_PROP_TYPE:
 		val->intval = mci->psy_desc.type;
@@ -2919,24 +3262,31 @@ static int mt6360_charger_get_property(struct power_supply *psy,
 			val->intval = 500000;
 		break;
 	case POWER_SUPPLY_PROP_STATUS:
-		ret = mt6360_charger_get_online(mci, &attach);
+		ret = mt6360_charger_get_online(mci, &pwr_rdy);
 		ret |= __mt6360_is_enabled(mci, &chg_en);
 		ret |= mt6360_get_charging_status(mci, &chg_stat);
 		if (ret < 0)
 			return ret;
-		if (!attach) {
-			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
+		if (!pwr_rdy) {
+			/* N17 code for HQHW-4906 by p-gucheng at 20230812 */
+			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
 			return ret;
 		}
 		switch (chg_stat) {
 		case MT6360_CHG_STATUS_READY:
 			fallthrough;
 		case MT6360_CHG_STATUS_PROGRESS:
+			if(info != NULL)
+				pe5_state = chg_alg_is_algo_ready(info->alg[2]);
 			if (chg_en)
 				val->intval = POWER_SUPPLY_STATUS_CHARGING;
-			else
+			else if(info != NULL && (pe5_state == ALG_RUNNING || pe5_state == ALG_READY)){
+				val->intval = POWER_SUPPLY_STATUS_CHARGING;
+				dev_err(mci->dev, "%s: pe5 is running, report charging\n", __func__);
+			}else
 				val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
 			break;
+/* N17 code for HQ-307354 by daijie at 20230728 end */
 		case MT6360_CHG_STATUS_DONE:
 			val->intval = POWER_SUPPLY_STATUS_FULL;
 			break;
@@ -2959,13 +3309,18 @@ static int mt6360_charger_set_property(struct power_supply *psy,
 				       const union power_supply_propval *val)
 {
 	struct mt6360_chg_info *mci = power_supply_get_drvdata(psy);
-	int ret;
+	int ret = 0;
 
 	dev_dbg(mci->dev, "%s: prop = %d\n", __func__, psp);
 	switch (psp) {
 	case POWER_SUPPLY_PROP_ONLINE:
 		ret = mt6360_charger_set_online(mci, val);
 		break;
+	/* N17 code for HQ-292525 by tongjiacheng at 20230506 start */
+	case POWER_SUPPLY_PROP_STATUS:
+		ret = __mt6360_enable(mci, !(val->intval));
+		break;
+	/* N17 code for HQ-292525 by tongjiacheng at 20230506 end */
 	default:
 		ret = -EINVAL;
 	}
@@ -2977,6 +3332,9 @@ static int mt6360_charger_property_is_writeable(struct power_supply *psy,
 {
 	switch (psp) {
 	case POWER_SUPPLY_PROP_ONLINE:
+	/* N17 code for HQ-292525 by tongjiacheng at 20230506 start */
+	case POWER_SUPPLY_PROP_STATUS:
+	/* N17 code for HQ-292525 by tongjiacheng at 20230506 end */
 		return 1;
 	default:
 		return 0;
@@ -2998,7 +3356,7 @@ static const struct power_supply_desc mt6360_charger_desc = {
 	.get_property		= mt6360_charger_get_property,
 	.set_property		= mt6360_charger_set_property,
 	.property_is_writeable	= mt6360_charger_property_is_writeable,
-	.usb_types =  BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) |
+	.usb_types		= BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) |
 				  BIT(POWER_SUPPLY_USB_TYPE_SDP) |
 				  BIT(POWER_SUPPLY_USB_TYPE_DCP) |
 				  BIT(POWER_SUPPLY_USB_TYPE_CDP),
@@ -3147,14 +3505,16 @@ static int mt6360_pmu_chg_probe(struct platform_device *pdev)
 		memcpy(pdata, &def_platform_data, sizeof(*pdata));
 		mt6360_dt_parser_helper(np, (void *)pdata,
 				mt6360_val_props, ARRAY_SIZE(mt6360_val_props));
-		node = of_parse_phandle(np, "bc12_ref", 0);
+		/* gold's device tree names it bc12-ref */
+		node = of_parse_phandle(np, "bc12-ref", 0);
 		if (!node)
 			dev_notice(&pdev->dev,
-				"%s: can't parse phandle bc12_ref\n", __func__);
+				"%s: can't parse phandle bc12-ref\n", __func__);
 		if (of_property_read_u32(node, "bc12-sel-port0",
 					 &pdata->bc12_sel) < 0)
 			dev_notice(&pdev->dev,
 				   "%s: can't parse bc12_sel\n", __func__);
+		of_node_put(node);
 
 		pdev->dev.platform_data = pdata;
 	}
@@ -3176,7 +3536,7 @@ static int mt6360_pmu_chg_probe(struct platform_device *pdev)
 	mci->tchg = 0;
 	mci->ichg = 2000000;
 	mci->ichg_dis_chg = 2000000;
-	mci->attach = ATTACH_TYPE_NONE;
+	mci->attach = false;
 	g_mci = mci;
 	init_completion(&mci->aicc_done);
 	init_completion(&mci->pumpx_done);
@@ -3254,6 +3614,14 @@ static int mt6360_pmu_chg_probe(struct platform_device *pdev)
 		goto err_shipping_mode_attr;
 	}
 	INIT_WORK(&mci->pe_work, mt6360_trigger_pep_work_handler);
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 start*/
+#ifdef CONFIG_MTK_SOFT_HVDCP_2
+	INIT_DELAYED_WORK(&mci->get_hvdcp_work, mt6360_get_hvdcp_work);
+#endif
+/*N17 code for HQ-293343 by miaozhichao at 2023/4/24 end*/
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 start*/
+	INIT_DELAYED_WORK(&mci->second_detect_work, mt6360_second_detect_work);
+/*N17 code for HQ-292105 by wangtingting at 2023/05/30 end*/
 
 	/* otg regulator */
 	config.dev = &pdev->dev;
@@ -3334,6 +3702,29 @@ static void mt6360_pmu_chg_remove(struct platform_device *pdev)
 	mutex_destroy(&mci->pe_lock);
 	mutex_destroy(&mci->hidden_mode_lock);
 }
+/* N17 code for HQ-294995 by miaozhichao at 20230525 start */
+static void mt6360_shutdown(struct platform_device *pdev)
+{
+	struct mt6360_chg_info *mci = platform_get_drvdata(pdev);
+	struct mtk_charger *info;
+	struct power_supply *psy;
+	int ret;
+	psy = power_supply_get_by_name("mtk-master-charger");
+	if (!psy) {
+		dev_err(mci->dev, "%s get charger psy fail\n", __func__);
+		return;
+	}
+	info = power_supply_get_drvdata(psy);
+
+	if(info->ship_mode == true)
+	{
+		ret = mt6360_set_shipping_mode(mci);
+		if (ret < 0)
+			return;
+		dev_err(mci->dev, "%s: set ship_mode success\n", __func__);
+	}
+}
+/* N17 code for HQ-294995 by miaozhichao at 20230525 end */
 
 static int __maybe_unused mt6360_pmu_chg_suspend(struct device *dev)
 {
@@ -3371,6 +3762,9 @@ static struct platform_driver mt6360_pmu_chg_driver = {
 	.probe = mt6360_pmu_chg_probe,
 	.remove = mt6360_pmu_chg_remove,
 	.id_table = mt6360_pmu_chg_id,
+/* N17 code for HQ-294995 by miaozhichao at 20230525 start */
+	.shutdown = mt6360_shutdown,
+/* N17 code for HQ-294995 by miaozhichao at 20230525 end */
 };
 
 static int __init mt6360_pmu_chg_init(void)
