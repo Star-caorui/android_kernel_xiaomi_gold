@@ -17,6 +17,13 @@
 #define BW_FACTOR_10BIT 125
 #define BW_FACTOR_NONAFBC 114
 
+#if IS_ENABLED(CONFIG_MTK_SCHED_FAST_LOAD_TRACKING)
+extern void set_top_grp_aware(int val, int force_ctrl);
+extern void set_grp_awr_min_opp_margin(int gear_id, int group_id, int val);
+extern void set_grp_awr_thr(int gear_id, int group_id, int opp);
+#endif
+extern int enforce_ct_to_vip(int val, int caller_id);
+
 struct mtk_vcodec_dev;
 struct mtk_vcodec_ctx;
 
@@ -74,18 +81,15 @@ struct vcodec_inst {
 
 /* dvfs policies  */
 struct dvfs_params {
-	u8 version;		/* DVFS & QoS Version */
 	u8 codec_type;
 	u8 allow_oc;		/* allow oc freq */
 	u8 per_frame_adjust;	/* do per frame adjust dvfs / pmqos */
 	u8 per_frame_adjust_op_rate; /* per frame adjust threshold */
-	u32 suspend_min_freq;		/* min freq */
 	u32 min_freq;		/* min freq */
 	u32 normal_max_freq;	/* normal max freq (no oc) */
 	u32 freq_sum;		/* summation of all instances */
 	u32 oprate_sum;		/* summation of operation rate of all instances */
 	u32 target_freq;	/* target freq */
-	u32 cur_freq;
 	u8 lock_cnt[MTK_VDEC_HW_NUM]; /* lock cnt */
 	u8 frame_need_update;	/* this frame begin / end needs update */
 	u32 target_bw_factor; /* target bw = base bw * target_bw_factor*/

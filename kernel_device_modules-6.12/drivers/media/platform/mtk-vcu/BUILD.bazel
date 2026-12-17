@@ -1,5 +1,5 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
-load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
 package(
@@ -13,14 +13,15 @@ filegroup(
     srcs = glob([
         "**/*.c",
         "**/*.h",
+        "**/Makefile",
     ]),
 )
 
-# to export headers for other modules to use
 ddk_headers(
     name = "headers",
     hdrs = [
         "mtk_vcu.h",
+        "mtk_vcodec_mem.h",
     ],
     includes = ["."],
 )
@@ -30,7 +31,7 @@ define_mgk_ddk_ko(
     srcs = [],
     conditional_srcs = {
         "CONFIG_VIDEO_MEDIATEK_VCU": {
-            True:[
+            True: [
                 "mtk_vcu.c",
                 "mtk_vcodec_mem.c",
                 "mtk_vcodec_mem.h",
@@ -40,10 +41,9 @@ define_mgk_ddk_ko(
     hdrs = [
         "mtk_vcu.h",
     ],
-    includes = [
-        ".",
-    ],
+    includes = ["."],
     header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cmdq/mailbox:ddk_public_headers".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/iommu:iommu_misc_headers".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/vcp/rv_v2:vcp_status_v2_headers".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/vcp/include:vcp_public_headers".format(kernel_version),
@@ -61,6 +61,9 @@ define_mgk_ddk_ko(
         "-Werror",
         "-I$(srctree)/arch/arm",
         "-I$(DEVICE_MODULES_PATH)/include/linux/soc/mediatek",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cmdq",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/dma-buf/heaps",
+        "-I$(DEVICE_MODULES_PATH)/drivers/dma-buf/heaps",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
     ],
 )

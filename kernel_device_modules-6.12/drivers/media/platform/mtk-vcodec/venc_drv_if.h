@@ -38,8 +38,6 @@ struct venc_inst {
 	struct venc_vcu_inst vcu_inst;
 	struct venc_vsi *vsi;
 	struct mtk_vcodec_ctx *ctx;
-	struct ring_input_list list_free;
-	bool put_bs_async;
 };
 
 /*
@@ -66,6 +64,19 @@ struct venc_done_result {
 	unsigned long frm_va;
 	__u32 is_last_slc;
 	__u32 flags;
+};
+
+/*
+ * struct venc_resolution_change
+ * @width: width resolution change to
+ * @height: height resolution change to
+ * @resolutionchange : if resolution change
+ */
+struct venc_resolution_change {
+	__u32 width;
+	__u32 height;
+	__u32 framerate;
+	__u32 resolutionchange;
 };
 
 extern struct mtk_video_fmt
@@ -127,9 +138,12 @@ int venc_if_encode(struct mtk_vcodec_ctx *ctx,
 int venc_if_dev_ctx_init(struct mtk_vcodec_dev *dev);
 void venc_if_dev_ctx_deinit(struct mtk_vcodec_dev *dev);
 
-/* notice: venc prepare and unprepare has no hw lock, user should make sure hw lock ownself */
-void venc_encode_prepare(void *ctx_prepare, unsigned int core_id, unsigned long *flags);
-void venc_encode_unprepare(void *ctx_unprepare, unsigned int core_id, unsigned long *flags);
+void venc_encode_prepare(void *ctx_prepare,
+		unsigned int core_id, unsigned long *flags);
+void venc_encode_unprepare(void *ctx_unprepare,
+		unsigned int core_id, unsigned long *flags);
 void venc_check_release_lock(void *ctx_check);
+int venc_lock(void *ctx_lock, int core_id, bool sec);
+void venc_unlock(void *ctx_unlock, int core_id);
 
 #endif /* _VENC_DRV_IF_H_ */
