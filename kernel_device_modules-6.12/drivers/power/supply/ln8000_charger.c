@@ -445,13 +445,15 @@ static int ln8000_enable_switching(ln8000_charger_t * chip, bool enable)
 		mdelay(5);
 		ln8000_print_regmap(chip);
 	} else {
-		ln8000_enable_rcp(chip, TRUE);
 		/* STANDBY_EN = 1 */
 		ret =
 		    ln8000_update_reg(chip, LN8000_REG_SYS_CTRL,
 				      BIT(LN8000_STANDBY_EN),
 				      0x1 << LN8000_STANDBY_EN);
 		chip->chg_en = 0;
+		ln8000_enable_rcp(chip, TRUE);
+		cancel_delayed_work(&chip->rcp_work);
+		cancel_delayed_work(&chip->alarm_work);
 	}
 
 	return ret;
@@ -1590,9 +1592,27 @@ static void ln8000_remove(struct i2c_client *client)
 {
 	ln8000_charger_t *chip = i2c_get_clientdata(client);
 
+	ln8000_enable_switching(chip, FALSE);
+	if (client->irq)
+		disable_irq(client->irq);
+	cancel_delayed_work_sync(&chip->rcp_work);
+	cancel_delayed_work_sync(&chip->alarm_work);
+	cancel_delayed_work_sync(&chip->notify_work);
 	charger_device_unregister(chip->chg_dev);
 
 	ln8000_soft_reset(chip);
+}
+
+static void ln8000_shutdown(struct i2c_client *client)
+{
+	ln8000_charger_t *chip = i2c_get_clientdata(client);
+
+	ln8000_enable_switching(chip, FALSE);
+	if (client->irq)
+		disable_irq(client->irq);
+	cancel_delayed_work_sync(&chip->rcp_work);
+	cancel_delayed_work_sync(&chip->alarm_work);
+	cancel_delayed_work_sync(&chip->notify_work);
 }
 
 static const struct i2c_device_id ln8000_i2c_ids[] = {
@@ -1622,6 +1642,7 @@ static struct i2c_driver ln8000_driver = {
 		   },
 	.probe = ln8000_probe,
 	.remove = ln8000_remove,
+	.shutdown = ln8000_shutdown,
 	.id_table = ln8000_i2c_ids,
 };
 
