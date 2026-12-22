@@ -66,8 +66,12 @@ int pe50_get_log_level(void)
 #define PE50_VBUS_CALI_THRESHOLD	200	/* mV */
 #define PE50_CV_LOWER_BOUND_GAP		50	/* mV */
 #define PE50_INIT_POLLING_INTERVAL	0	/* ms */
+#define PE50_INIT_RETRY_DELAY_MS	150	/* ms */
 #define PE50_CV_POLLING_INTERVAL	500	/* ms */
 #define PE50_INIT_RETRY_MAX		3
+#define PE50_CONSEC_INIT_FAIL_MAX	3
+#define PE50_INIT_COOLDOWN_MS		15000	/* ms */
+#define PE50_INIT_COOLDOWN_MAX_MS	60000	/* ms */
 #define PE50_MEASURE_R_RETRY_MAX	3
 #define PE50_MEASURE_R_AVG_TIMES	10
 #define PE50_VSYS_UPPER_BOUND            4700    /* mV */
@@ -1516,6 +1520,25 @@ static int pe50_send_notification(struct pe50_algo_info *info,
 	return srcu_notifier_call_chain(&info->alg->evt_nh, val, notify);
 }
 
+static void pe50_record_pre_cc_cv_fail(struct pe50_algo_info *info)
+{
+	struct pe50_algo_data *data = info->data;
+	u32 cooldown_ms;
+
+	data->consec_init_fail++;
+	if (data->consec_init_fail >= PE50_CONSEC_INIT_FAIL_MAX) {
+		PE50_ERR("PE5 stopped before CC_CV %u times consecutively, disabling until replug\n",
+			 data->consec_init_fail);
+		return;
+	}
+	cooldown_ms = min_t(u32,
+			    PE50_INIT_COOLDOWN_MS << (data->consec_init_fail - 1),
+			    PE50_INIT_COOLDOWN_MAX_MS);
+	data->next_retry_time = ktime_add_ms(ktime_get_boottime(), cooldown_ms);
+	PE50_INFO("PE5 pre-CC_CV stop #%u, cooling down for %ums\n",
+		  data->consec_init_fail, cooldown_ms);
+}
+
 /* Stop PE5.0 charging and reset parameter */
 static int pe50_stop(struct pe50_algo_info *info,
 		     struct pe50_stop_info *sinfo)
@@ -1530,6 +1553,10 @@ static int pe50_stop(struct pe50_algo_info *info,
 		.evt = EVT_ALGO_STOP,
 	};
 	bool do_reset = false;
+	bool is_detach = false;
+	bool hardreset_ta = sinfo->hardreset_ta;
+	bool external_stop = atomic_read(&data->stop_algo);
+	enum pe50_algo_state prev_state = data->state;
 /*N17 code for HQ-329243 by yeyinzi at 2023/09/21 start*/
 	struct power_supply *chg_psy;
 	struct mtk_charger *chg_info;
@@ -1609,10 +1636,16 @@ static int pe50_stop(struct pe50_algo_info *info,
 		stop_err = ret;
 	}
 	mutex_lock(&data->notify_lock);
+	is_detach = !!(data->notify & BIT(EVT_DETACH));
 	do_reset = !(data->notify & PE50_RESET_NOTIFY);
 	mutex_unlock(&data->notify_lock);
+	if (prev_state < PE50_ALGO_CC_CV && !external_stop && !is_detach) {
+		pe50_record_pre_cc_cv_fail(info);
+		if (data->consec_init_fail > 1)
+			hardreset_ta = false;
+	}
 	if (do_reset) {
-		if (sinfo->hardreset_ta)
+		if (hardreset_ta)
 			pe50_hal_send_ta_hardreset(info->alg);
 		else if (sinfo->reset_ta) {
 			/* gold: put the TA back to 5 V first */
@@ -2835,6 +2868,8 @@ static int pe50_algo_ss_dvchg_with_ta_cc(struct pe50_algo_info *info)
 		      (data->ita_setting - desc->idvchg_ss_step) :
 		      max(data->ta_auth_data.icap_min, 0);
 		ita = min(ita, idvchg_lmt);
+		data->consec_init_fail = 0;
+		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
 	}
@@ -2869,6 +2904,8 @@ static int pe50_algo_ss_dvchg_with_ta_cc(struct pe50_algo_info *info)
 			goto out_set_cap;
 		}
 		ita = idvchg_lmt;
+		data->consec_init_fail = 0;
+		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
 	}
@@ -3061,6 +3098,8 @@ single_dvchg_restart:
 		      (vta - auth_data->vta_step) : vta_min;
 		ita = (ita > max(auth_data->icap_min, 0) + ita_gap_per_vstep) ?
 		      (ita - ita_gap_per_vstep) : max(auth_data->icap_min, 0);
+		data->consec_init_fail = 0;
+		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
 	}
@@ -3071,6 +3110,8 @@ single_dvchg_restart:
 		vta == auth_data->vcap_max) {
 		/* N17 code for HQ-321403 by p-xuyechen at 2023/08/25 */
 		ita = idvchg_lmt;
+		data->consec_init_fail = 0;
+		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 	} else {
 		vstep_cnt = precise_div(idvchg_lmt - data->ita_measure,
@@ -4480,6 +4521,9 @@ static int pe50_algo_threadfn(void *param)
 				else
 					polling_interval =
 						PE50_CV_POLLING_INTERVAL;
+			} else if (data->state == PE50_ALGO_INIT &&
+				   data->err_retry_cnt > 0) {
+				polling_interval = PE50_INIT_RETRY_DELAY_MS;
 			} else {
 				polling_interval = PE50_INIT_POLLING_INTERVAL;
 			}
@@ -4597,6 +4641,15 @@ static int pe50_is_algo_ready(struct chg_alg_device *alg)
 		}
 	}
 
+	if (data->consec_init_fail >= PE50_CONSEC_INIT_FAIL_MAX) {
+		ret = ALG_TA_NOT_SUPPORT;
+		goto out;
+	}
+	if (ktime_before(ktime_get_boottime(), data->next_retry_time)) {
+		ret = ALG_NOT_READY;
+		goto out;
+	}
+
 	if (!pe50_algo_safety_check(info)) {
 		ret = ALG_NOT_READY;
 		goto out;
@@ -4626,6 +4679,14 @@ static int pe50_start_algo(struct chg_alg_device *alg)
 		ret = ALG_INIT_FAIL;
 		goto out;
 	}
+	if (data->consec_init_fail >= PE50_CONSEC_INIT_FAIL_MAX) {
+		ret = ALG_TA_NOT_SUPPORT;
+		goto out;
+	}
+	if (ktime_before(ktime_get_boottime(), data->next_retry_time)) {
+		ret = ALG_NOT_READY;
+		goto out;
+	}
 	pe50_hal_enable_sw_vbusovp(alg, false);
 	ret = pe50_start(info);
 	if (ret < 0) {
@@ -4653,6 +4714,8 @@ static int pe50_plugout_reset(struct chg_alg_device *alg)
 	if (!data->inited)
 		goto out;
 	ret = __pe50_plugout_reset(info, &sinfo);
+	data->consec_init_fail = 0;
+	data->next_retry_time = 0;
 out:
 	mutex_unlock(&data->lock);
 	return ret;
