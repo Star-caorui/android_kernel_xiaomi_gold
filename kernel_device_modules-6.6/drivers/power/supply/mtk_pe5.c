@@ -1499,7 +1499,7 @@ static int pe50_send_notification(struct pe50_algo_info *info,
 static int pe50_stop(struct pe50_algo_info *info,
 		     struct pe50_stop_info *sinfo)
 {
-	int ret = 0;
+	int ret = 0, stop_err = 0;
 	struct pe50_algo_data *data = info->data;
 /*N17 code for HQ-308568 by xm tianye9 at 2023/07/24 start*/
 	struct power_supply *batt_psy = NULL;
@@ -1579,13 +1579,13 @@ static int pe50_stop(struct pe50_algo_info *info,
 		ret = pe50_enable_dvchg_charging(info, PE50_DVCHG_SLAVE, false);
 		if (ret < 0) {
 			PE50_ERR("disable slave dvchg fail(%d)\n", ret);
-			return ret;
+			stop_err = ret;
 		}
 	}
 	ret = pe50_set_dvchg_charging(info, false);
 	if (ret < 0) {
-		PE50_ERR("disable dvchg fail\n");
-		return ret;
+		PE50_ERR("disable dvchg fail(%d)\n", ret);
+		stop_err = ret;
 	}
 	mutex_lock(&data->notify_lock);
 	do_reset = !(data->notify & PE50_RESET_NOTIFY);
@@ -1606,7 +1606,7 @@ static int pe50_stop(struct pe50_algo_info *info,
 	pe50_send_notification(info, EVT_ALGO_STOP, &notify);
 	/* gold: the switching charger's MIVR back to 4.6 V */
 	pe50_hal_set_mivr(info->alg, CHG1, 4600000);
-	return 0;
+	return stop_err;
 }
 
 static inline void pe50_init_algo_data(struct pe50_algo_info *info)
