@@ -692,6 +692,16 @@ static inline void pe50_update_ita_gap(struct pe50_algo_info *info, u32 ita_gap)
 	data->ita_gap_per_vstep = avg_cnt != 0 ? precise_div(val, avg_cnt) : 0;
 }
 
+static inline u32 pe50_get_vta_min(struct pe50_algo_info *info)
+{
+	struct pe50_algo_data *data = info->data;
+	u32 auth_min = max(data->ta_auth_data.vta_min, 0);
+
+	if (data->switch1_1_single_enable)
+		return auth_min;
+	return max_t(u32, info->desc->vta_cap_min, auth_min);
+}
+
 static inline int pe50_set_ta_cap_cv(struct pe50_algo_info *info, u32 vta,
 				     u32 ita)
 {
@@ -704,11 +714,16 @@ static inline int pe50_set_ta_cap_cv(struct pe50_algo_info *info, u32 vta,
 						= data->ita_gap_per_vstep > 0 ?
 						  data->ita_gap_per_vstep :
 						  auth_data->ita_gap_per_vstep;
+	u32 vta_min = pe50_get_vta_min(info);
 	struct pe50_stop_info sinfo = {
 		.reset_ta = true,
 		.hardreset_ta = false,
 	};
 
+	if (vta < vta_min) {
+		PE50_INFO("vta(%d) under capability(%d)\n", vta, vta_min);
+		vta = vta_min;
+	}
 	if (data->vta_setting == vta && data->ita_setting == ita)
 		return 0;
 	while (cnt-- > 0) {
@@ -791,7 +806,13 @@ static inline int pe50_set_ta_cap_cv(struct pe50_algo_info *info, u32 vta,
 		vstep_cnt = precise_div(ita_meas_post -
 					pe50_get_ita_tracking_max(ita),
 					2 * ita_gap_per_vstep);
-		vta -= auth_data->vta_step * (vstep_cnt + 1);
+		if (vta <= vta_min) {
+			PE50_INFO("vta(%d) reached min(%d), stop tracking\n",
+				  vta, vta_min);
+			return -EAGAIN;
+		}
+		vta = (vta > vta_min + auth_data->vta_step * (vstep_cnt + 1)) ?
+		      (vta - auth_data->vta_step * (vstep_cnt + 1)) : vta_min;
 		PE50_INFO("ita_meas %dmA over setting %dmA, keep tracking...\n",
 			  ita_meas_post, ita);
 	}
@@ -1058,7 +1079,7 @@ static inline int pe50_get_ita_lmt(struct pe50_algo_info *info)
   /* N17 code for HQ-307331 by tongjiacheng at 20230726 start */
 	int ret, ibat, ibat_lmt, ibus_sel;
   /* N17 code for HQ-307331 by tongjiacheng at 20230726 end */
-	static int ibat_step = 0;
+	int ibat_step = 0;
 
 	mutex_lock(&data->ext_lock);
 
@@ -2810,7 +2831,10 @@ static int pe50_algo_ss_dvchg_with_ta_cc(struct pe50_algo_info *info)
 			}
 		}
 		idvchg_lmt = pe50_get_idvchg_lmt(info);
-		ita = min(data->ita_setting - desc->idvchg_ss_step, idvchg_lmt);
+		ita = (data->ita_setting > desc->idvchg_ss_step) ?
+		      (data->ita_setting - desc->idvchg_ss_step) :
+		      max(data->ta_auth_data.icap_min, 0);
+		ita = min(ita, idvchg_lmt);
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
 	}
@@ -2876,7 +2900,7 @@ static int pe50_algo_ss_dvchg_with_ta_cv(struct pe50_algo_info *info)
 	struct pe50_algo_data *data = info->data;
 	struct pe50_algo_desc *desc = info->desc;
 	struct pe50_ta_auth_data *auth_data = &data->ta_auth_data;
-	u32 idvchg_lmt, vta, ita, ita_gap_per_vstep, vstep_cnt;
+	u32 idvchg_lmt, vta, ita, ita_gap_per_vstep, vstep_cnt, vta_min;
 /*N17 code for HQ-307853 by xm tianye9 at 2023/07/17 start*/
 	int work_mode;
 /*N17 code for HQ-307853 by xm tianye9 at 2023/07/17 end*/
@@ -3032,8 +3056,11 @@ single_dvchg_restart:
 				goto out;
 			}
 		}
-		vta -= auth_data->vta_step;
-		ita -= ita_gap_per_vstep;
+		vta_min = pe50_get_vta_min(info);
+		vta = (vta > vta_min + auth_data->vta_step) ?
+		      (vta - auth_data->vta_step) : vta_min;
+		ita = (ita > max(auth_data->icap_min, 0) + ita_gap_per_vstep) ?
+		      (ita - ita_gap_per_vstep) : max(auth_data->icap_min, 0);
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
 	}
@@ -3254,7 +3281,9 @@ static int pe50_algo_cc_cv_with_ta_cc(struct pe50_algo_info *info)
 	}
 
 	if (vbat >= data->vbat_cv) {
-		ita = data->ita_setting - desc->idvchg_step;
+		ita = (data->ita_setting > desc->idvchg_step) ?
+		      (data->ita_setting - desc->idvchg_step) :
+		      max(data->ta_auth_data.icap_min, 0);
 		data->is_vbat_over_cv = true;
 	} else if (vbat < desc->idvchg_ss_step1_vbat && ita < ita_lmt) {
 		PE50_INFO("++ita(set,lmt,add)=(%d,%d,%d)\n", ita, ita_lmt,
@@ -3294,7 +3323,8 @@ static int pe50_algo_cc_cv_with_ta_cv(struct pe50_algo_info *info)
 	struct pe50_algo_data *data = info->data;
 	struct pe50_ta_auth_data *auth_data = &data->ta_auth_data;
 /*N17 code for HQ-319272 by yeyinzi at 2023/08/26 start*/
-	u32 idvchg_lmt, vdvchg_max, vta = data->vta_setting, ita = data->ita_setting;
+	u32 idvchg_lmt, vdvchg_max, vta_min, icap_min;
+	u32 vta = data->vta_setting, ita = data->ita_setting;
 /*N17 code for HQ-319272 by yeyinzi at 2023/08/26 end*/
 	u32 ita_gap_per_vstep = data->ita_gap_per_vstep > 0 ?
 	    data->ita_gap_per_vstep : auth_data->ita_gap_per_vstep;
@@ -3421,18 +3451,25 @@ static int pe50_algo_cc_cv_with_ta_cv(struct pe50_algo_info *info)
 /*N17 code for HQ-309369 by xm tianye9 at 2023/07/27 end*/
 
 
+	vta_min = pe50_get_vta_min(info);
+	icap_min = max(auth_data->icap_min, 0);
+
 	if (vbat >= data->vbat_cv) {
 /*N17 code for HQ-307853 by xm tianye9 at 2023/07/17 start*/
 		PE50_ERR("N17--vbat >= vbat_cv, %d > %d\n", vbat,
 			  data->vbat_cv);
 /*N17 code for HQ-307853 by xm tianye9 at 2023/07/17 end*/
-		vta -= auth_data->vta_step;
-		ita -= ita_gap_per_vstep;
+		vta = (vta > vta_min + auth_data->vta_step) ?
+		      (vta - auth_data->vta_step) : vta_min;
+		ita = (ita > icap_min + ita_gap_per_vstep) ?
+		      (ita - ita_gap_per_vstep) : icap_min;
 		data->is_vbat_over_cv = true;
 	} else if (ibat > ibat_limit || vsys >= PE50_VSYS_UPPER_BOUND ||
 		   idvchg_lmt < ita_gap_per_vstep) {
-		vta -= auth_data->vta_step;
-		ita -= ita_gap_per_vstep;
+		vta = (vta > vta_min + auth_data->vta_step) ?
+		      (vta - auth_data->vta_step) : vta_min;
+		ita = (ita > icap_min + ita_gap_per_vstep) ?
+		      (ita - ita_gap_per_vstep) : icap_min;
 /*N17 code for HQ-307853 by xm tianye9 at 2023/07/17 */
 		PE50_ERR("N17--vta, ita(meas,lmt)=(%d,%d)\n", data->ita_measure,
 			 idvchg_lmt);
