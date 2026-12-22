@@ -2866,7 +2866,9 @@ out_set_cap:
 	ret = pe50_set_ta_cap_cc_by_cali_vta(info, ita);
 	if (ret < 0) {
 		PE50_ERR("set ta cap fail(%d)\n", ret);
-		sinfo.hardreset_ta = true;
+		sinfo.hardreset_ta = (ret != -EAGAIN && ret != -EIO &&
+				      ret != -MTK_ADAPTER_ADJUST &&
+				      ret != -MTK_ADAPTER_REJECT);
 		goto err;
 	}
 	return 0;
@@ -3063,7 +3065,9 @@ single_dvchg_restart:
 
 	if (ret < 0) {
 		PE50_ERR("set ta cap fail(%d)\n", ret);
-		sinfo.hardreset_ta = true;
+		sinfo.hardreset_ta = (ret != -EAGAIN && ret != -EIO &&
+				      ret != -MTK_ADAPTER_ADJUST &&
+				      ret != -MTK_ADAPTER_REJECT);
 		goto out;
 	}
 	return 0;
@@ -3280,7 +3284,9 @@ static int pe50_algo_cc_cv_with_ta_cc(struct pe50_algo_info *info)
 	ret = pe50_set_ta_cap_cc_by_cali_vta(info, ita);
 	if (ret < 0) {
 		PE50_ERR("set_ta_cap fail(%d)\n", ret);
-		sinfo.hardreset_ta = true;
+		sinfo.hardreset_ta = (ret != -EAGAIN && ret != -EIO &&
+				      ret != -MTK_ADAPTER_ADJUST &&
+				      ret != -MTK_ADAPTER_REJECT);
 		goto err;
 	}
 	return 0;
@@ -3466,7 +3472,9 @@ static int pe50_algo_cc_cv_with_ta_cv(struct pe50_algo_info *info)
 
 	if (ret < 0) {
 		PE50_ERR("set_ta_cap fail(%d)\n", ret);
-		sinfo.hardreset_ta = true;
+		sinfo.hardreset_ta = (ret != -EAGAIN && ret != -EIO &&
+				      ret != -MTK_ADAPTER_ADJUST &&
+				      ret != -MTK_ADAPTER_REJECT);
 		goto out;
 	}
 	ret =
