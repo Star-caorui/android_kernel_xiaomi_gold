@@ -1184,6 +1184,7 @@ static irqreturn_t ln8000_isr(int irq, void *data)
 	if (ret) {
 		dev_err(chip->dev, "fail to read INT1 register (ret=%d)\n",
 			ret);
+		mutex_unlock(&chip->irq_lock);
 		return IRQ_NONE;
 	}
 
