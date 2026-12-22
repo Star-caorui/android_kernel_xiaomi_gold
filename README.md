@@ -25,9 +25,10 @@ which GKI build it is. To build the same from source, sync `manifest.xml` with `
 `build_mgk_64_k66.sh` with that GKI build, as the workflow does.
 
 In a LineageOS tree, a local manifest syncs one tag of this branch, and the device tree's `TARGET_KERNEL_DIR` names
-where:
+where. The tag the ROM takes is the one [lineageos-gold](https://github.com/Star-caorui/lineageos-gold)'s `gold.xml`
+names:
 
 ```xml
 <project path="device/xiaomi/gold-kernel" name="Star-caorui/android_kernel_xiaomi_gold" remote="github"
-         revision="refs/tags/kernel-2026111201" clone-depth="1" />
+         revision="refs/tags/kernel-<date><number>" clone-depth="1" />
 ```
