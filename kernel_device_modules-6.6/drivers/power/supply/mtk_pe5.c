@@ -69,9 +69,8 @@ int pe50_get_log_level(void)
 #define PE50_INIT_RETRY_DELAY_MS	150	/* ms */
 #define PE50_CV_POLLING_INTERVAL	500	/* ms */
 #define PE50_INIT_RETRY_MAX		3
-#define PE50_CONSEC_INIT_FAIL_MAX	3
-#define PE50_INIT_COOLDOWN_MS		15000	/* ms */
-#define PE50_INIT_COOLDOWN_MAX_MS	60000	/* ms */
+#define PE50_PRE_CC_CV_STOP_MAX		3
+#define PE50_PRE_CC_CV_COOLDOWN_MS	15000	/* ms */
 #define PE50_MEASURE_R_RETRY_MAX	3
 #define PE50_MEASURE_R_AVG_TIMES	10
 #define PE50_VSYS_UPPER_BOUND            4700    /* mV */
@@ -1520,23 +1519,29 @@ static int pe50_send_notification(struct pe50_algo_info *info,
 	return srcu_notifier_call_chain(&info->alg->evt_nh, val, notify);
 }
 
-static void pe50_record_pre_cc_cv_fail(struct pe50_algo_info *info)
+/*
+ * Count a stop before CC_CV that was neither requested from outside nor caused
+ * by a detach. That is every INIT, MEASURE_R and soft start error, and also a
+ * safety check tripping in those states, soft start ending because the current
+ * is already below the termination current, and the smart charging stop.
+ * The first two stops are followed by a cooldown of 15 s and 30 s, the third
+ * keeps PE5.0 off until the plug is pulled.
+ */
+static void pe50_record_pre_cc_cv_stop(struct pe50_algo_info *info)
 {
 	struct pe50_algo_data *data = info->data;
 	u32 cooldown_ms;
 
-	data->consec_init_fail++;
-	if (data->consec_init_fail >= PE50_CONSEC_INIT_FAIL_MAX) {
+	data->pre_cc_cv_stop_cnt++;
+	if (data->pre_cc_cv_stop_cnt >= PE50_PRE_CC_CV_STOP_MAX) {
 		PE50_ERR("PE5 stopped before CC_CV %u times consecutively, disabling until replug\n",
-			 data->consec_init_fail);
+			 data->pre_cc_cv_stop_cnt);
 		return;
 	}
-	cooldown_ms = min_t(u32,
-			    PE50_INIT_COOLDOWN_MS << (data->consec_init_fail - 1),
-			    PE50_INIT_COOLDOWN_MAX_MS);
+	cooldown_ms = PE50_PRE_CC_CV_COOLDOWN_MS << (data->pre_cc_cv_stop_cnt - 1);
 	data->next_retry_time = ktime_add_ms(ktime_get_boottime(), cooldown_ms);
 	PE50_INFO("PE5 pre-CC_CV stop #%u, cooling down for %ums\n",
-		  data->consec_init_fail, cooldown_ms);
+		  data->pre_cc_cv_stop_cnt, cooldown_ms);
 }
 
 /* Stop PE5.0 charging and reset parameter */
@@ -1640,8 +1645,8 @@ static int pe50_stop(struct pe50_algo_info *info,
 	do_reset = !(data->notify & PE50_RESET_NOTIFY);
 	mutex_unlock(&data->notify_lock);
 	if (prev_state < PE50_ALGO_CC_CV && !external_stop && !is_detach) {
-		pe50_record_pre_cc_cv_fail(info);
-		if (data->consec_init_fail > 1)
+		pe50_record_pre_cc_cv_stop(info);
+		if (data->pre_cc_cv_stop_cnt > 1)
 			hardreset_ta = false;
 	}
 	if (do_reset) {
@@ -2868,7 +2873,7 @@ static int pe50_algo_ss_dvchg_with_ta_cc(struct pe50_algo_info *info)
 		      (data->ita_setting - desc->idvchg_ss_step) :
 		      max(data->ta_auth_data.icap_min, 0);
 		ita = min(ita, idvchg_lmt);
-		data->consec_init_fail = 0;
+		data->pre_cc_cv_stop_cnt = 0;
 		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
@@ -2904,7 +2909,7 @@ static int pe50_algo_ss_dvchg_with_ta_cc(struct pe50_algo_info *info)
 			goto out_set_cap;
 		}
 		ita = idvchg_lmt;
-		data->consec_init_fail = 0;
+		data->pre_cc_cv_stop_cnt = 0;
 		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
@@ -3098,7 +3103,7 @@ single_dvchg_restart:
 		      (vta - auth_data->vta_step) : vta_min;
 		ita = (ita > max(auth_data->icap_min, 0) + ita_gap_per_vstep) ?
 		      (ita - ita_gap_per_vstep) : max(auth_data->icap_min, 0);
-		data->consec_init_fail = 0;
+		data->pre_cc_cv_stop_cnt = 0;
 		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 		goto out_set_cap;
@@ -3110,7 +3115,7 @@ single_dvchg_restart:
 		vta == auth_data->vcap_max) {
 		/* N17 code for HQ-321403 by p-xuyechen at 2023/08/25 */
 		ita = idvchg_lmt;
-		data->consec_init_fail = 0;
+		data->pre_cc_cv_stop_cnt = 0;
 		data->next_retry_time = 0;
 		data->state = PE50_ALGO_CC_CV;
 	} else {
@@ -4641,7 +4646,7 @@ static int pe50_is_algo_ready(struct chg_alg_device *alg)
 		}
 	}
 
-	if (data->consec_init_fail >= PE50_CONSEC_INIT_FAIL_MAX) {
+	if (data->pre_cc_cv_stop_cnt >= PE50_PRE_CC_CV_STOP_MAX) {
 		ret = ALG_TA_NOT_SUPPORT;
 		goto out;
 	}
@@ -4679,7 +4684,7 @@ static int pe50_start_algo(struct chg_alg_device *alg)
 		ret = ALG_INIT_FAIL;
 		goto out;
 	}
-	if (data->consec_init_fail >= PE50_CONSEC_INIT_FAIL_MAX) {
+	if (data->pre_cc_cv_stop_cnt >= PE50_PRE_CC_CV_STOP_MAX) {
 		ret = ALG_TA_NOT_SUPPORT;
 		goto out;
 	}
@@ -4714,7 +4719,7 @@ static int pe50_plugout_reset(struct chg_alg_device *alg)
 	if (!data->inited)
 		goto out;
 	ret = __pe50_plugout_reset(info, &sinfo);
-	data->consec_init_fail = 0;
+	data->pre_cc_cv_stop_cnt = 0;
 	data->next_retry_time = 0;
 out:
 	mutex_unlock(&data->lock);
