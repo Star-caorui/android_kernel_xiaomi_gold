@@ -4909,7 +4909,8 @@ gpufreq: gpufreq {
 
 
 		use-cpu-to-dram-map = "enable";
-		cm-mgr-cpu-opp-to-dram = <1 1 16 16 16 16 16 16
+		/* by index of the big cluster's OPP: 2600, 2400 and 2306 MHz, then the rest */
+		cm-mgr-cpu-opp-to-dram = <1 1 1 16 16 16 16 16
 					16 16 16 16 16 16 16 16>;
 
 		use_cpu_to_dram_map_new = "enable";
