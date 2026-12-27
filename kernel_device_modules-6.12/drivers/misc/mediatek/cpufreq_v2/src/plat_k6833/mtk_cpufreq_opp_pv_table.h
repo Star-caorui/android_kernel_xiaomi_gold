@@ -308,4 +308,19 @@ unsigned char *xrecord_CCI_Tbl[NUM_CPU_LEVEL] = {
 	[CPU_LEVEL_1] = &CCI_B20GTbl[0][0],
 	[CPU_LEVEL_2] = &CCI_B24GTbl[0][0],
 };
+
+/*
+ * A row of a CCI map is an OPP of LL, a column one of L. The columns of
+ * CCI_B24GTbl are MediaTek's OPPs of L: 2400, 2306, 2203, 2118, 1993, 1837,
+ * 1650, 1534, 1418, 1274, 1129, 1042, 985, 898, 840 and 725 MHz. This says which
+ * of them each OPP of L takes; without it, column n is OPP n.
+ */
+#define B24G_BIG_CCI(khz, volt, pos_div, cap, dyn_pwr, lkg_pwr, cci_col, ...)	cci_col,
+static const unsigned char CCI_B24GCol[NR_FREQ] = {
+	MT6833_B24G_BIG_OPPS(B24G_BIG_CCI)
+};
+
+static const unsigned char *const xrecord_CCI_Col[NUM_CPU_LEVEL] = {
+	[CPU_LEVEL_2] = CCI_B24GCol,
+};
 #endif
