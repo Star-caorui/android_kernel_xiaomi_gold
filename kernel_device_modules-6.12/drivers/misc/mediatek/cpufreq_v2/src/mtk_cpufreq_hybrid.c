@@ -1587,7 +1587,7 @@ void cpuhvfs_pvt_tbl_create(void)
 #endif
 #endif
 #ifdef CCI_MAP_TBL_SUPPORT
-	int j;
+	int j, col;
 #endif
 
 	recordRef = ioremap(DBG_REPO_TBL_S, PVT_TBL_SIZE);
@@ -1694,8 +1694,13 @@ void cpuhvfs_pvt_tbl_create(void)
 
 	for (i = 0; i < NR_FREQ * NR_CCI_TBL; i++) {
 		for (j = 0; j < NR_FREQ; j++) {
+			col = j;
+#ifdef CCI_MAP_COL_SUPPORT
+			if (xrecord_CCI_Col[lv])
+				col = xrecord_CCI_Col[lv][j];
+#endif
 			record_CCI_Ref[(i * NR_FREQ) + j] =
-				*(record_CCI_Tbl + (i * NR_FREQ) + j);
+				*(record_CCI_Tbl + (i * NR_FREQ) + col);
 			cpufreq_ver("%d ", record_CCI_Ref[(i * NR_FREQ) + j]);
 		}
 		cpufreq_ver("\n");
