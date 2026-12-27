@@ -5,6 +5,7 @@
 
 #include "mtk_cpufreq_struct.h"
 #include "mtk_cpufreq_config.h"
+#include "mtk_cpufreq_b24g_big.h"
 
 /* FY */
 /* for DVFS OPP table L */
@@ -246,23 +247,7 @@
 #define CPU_DVFS_FREQ14_LL_B24G		650000		/* KHz */
 #define CPU_DVFS_FREQ15_LL_B24G		500000		/* KHz */
 
-/* for DVFS OPP table B */
-#define CPU_DVFS_FREQ0_L_B24G		2400000		/* KHz */
-#define CPU_DVFS_FREQ1_L_B24G		2306000		/* KHz */
-#define CPU_DVFS_FREQ2_L_B24G		2203000		/* KHz */
-#define CPU_DVFS_FREQ3_L_B24G		2118000		/* KHz */
-#define CPU_DVFS_FREQ4_L_B24G		1993000		/* KHz */
-#define CPU_DVFS_FREQ5_L_B24G		1837000		/* KHz */
-#define CPU_DVFS_FREQ6_L_B24G		1650000		/* KHz */
-#define CPU_DVFS_FREQ7_L_B24G		1534000		/* KHz */
-#define CPU_DVFS_FREQ8_L_B24G		1418000		/* KHz */
-#define CPU_DVFS_FREQ9_L_B24G		1274000		/* KHz */
-#define CPU_DVFS_FREQ10_L_B24G		1129000		/* KHz */
-#define CPU_DVFS_FREQ11_L_B24G		1042000		/* KHz */
-#define CPU_DVFS_FREQ12_L_B24G		985000		/* KHz */
-#define CPU_DVFS_FREQ13_L_B24G		898000		/* KHz */
-#define CPU_DVFS_FREQ14_L_B24G		840000		/* KHz */
-#define CPU_DVFS_FREQ15_L_B24G		725000		/* KHz */
+/* the OPPs of table B are in mtk_cpufreq_b24g_big.h */
 
 /* for DVFS OPP table CCI */
 #define CPU_DVFS_FREQ0_CCI_B24G		1600000		/* KHz */
@@ -299,25 +284,6 @@
 #define CPU_DVFS_VOLT13_VPROC1_B24G	 66250          /* 10uV */
 #define CPU_DVFS_VOLT14_VPROC1_B24G	 65000		/* 10uV */
 #define CPU_DVFS_VOLT15_VPROC1_B24G	 65000		/* 10uV */
-
-
-/* for DVFS OPP table B */
-#define CPU_DVFS_VOLT0_VPROC2_B24G	 105000		/* 10uV	*/
-#define CPU_DVFS_VOLT1_VPROC2_B24G	 103125	/* 10uV	*/
-#define CPU_DVFS_VOLT2_VPROC2_B24G	 101250	/* 10uV	*/
-#define CPU_DVFS_VOLT3_VPROC2_B24G	 99375	/* 10uV	*/
-#define CPU_DVFS_VOLT4_VPROC2_B24G	 96875	/* 10uV	*/
-#define CPU_DVFS_VOLT5_VPROC2_B24G	 93750	/* 10uV	*/
-#define CPU_DVFS_VOLT6_VPROC2_B24G	 90000	/* 10uV	*/
-#define CPU_DVFS_VOLT7_VPROC2_B24G	 86875	/* 10uV	*/
-#define CPU_DVFS_VOLT8_VPROC2_B24G	 83750	/* 10uV	*/
-#define CPU_DVFS_VOLT9_VPROC2_B24G	 80000	/* 10uV	*/
-#define CPU_DVFS_VOLT10_VPROC2_B24G	 75625	/* 10uV	*/
-#define CPU_DVFS_VOLT11_VPROC2_B24G	 73750	/* 10uV	*/
-#define CPU_DVFS_VOLT12_VPROC2_B24G	 71875	/* 10uV	*/
-#define CPU_DVFS_VOLT13_VPROC2_B24G	 69375	/* 10uV	*/
-#define CPU_DVFS_VOLT14_VPROC2_B24G	 68125	/* 10uV	*/
-#define CPU_DVFS_VOLT15_VPROC2_B24G	 65000	/* 10uV	*/
 
 
 /* for DVFS OPP table CCI */
@@ -384,7 +350,12 @@ OPP_TBL(L,  B20G, 1, 2); /* opp_tbl_L_e0_0  */
 OPP_TBL(CCI, B20G, 1, 3); /* opp_tbl_CCI_e0_0 */
 
 OPP_TBL(LL,   B24G, 2, 1); /* opp_tbl_LL_e0_0   */
-OPP_TBL(L,  B24G, 2, 2); /* opp_tbl_L_e0_0  */
+
+#define B24G_BIG_OP(khz, volt, ...)	OP(khz, volt),
+static struct mt_cpu_freq_info opp_tbl_L_e2_0[] = {
+	MT6833_B24G_BIG_OPPS(B24G_BIG_OP)
+};
+
 OPP_TBL(CCI, B24G, 2, 3); /* opp_tbl_CCI_e0_0 */
 /* v1.3 */
 static struct opp_tbl_info opp_tbls[NR_MT_CPU_DVFS][NUM_CPU_LEVEL] = {
@@ -560,24 +531,10 @@ static struct mt_cpu_freq_method opp_tbl_method_LL_B24G[] = {	/* B24G */
 	FP(4,	1),
 };
 
+#define B24G_BIG_FP(khz, volt, pos_div, ...)	FP(pos_div, 1),
 static struct mt_cpu_freq_method opp_tbl_method_L_B24G[] = {	/* B24G */
 	/* POS,	CLK */
-	FP(1,	1),
-	FP(1,	1),
-	FP(1,	1),
-	FP(1,	1),
-	FP(1,	1),
-	FP(1,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(2,	1),
-	FP(4,	1),
-	FP(4,	1),
+	MT6833_B24G_BIG_OPPS(B24G_BIG_FP)
 };
 
 static struct mt_cpu_freq_method opp_tbl_method_CCI_B24G[] = {	/* B24G */

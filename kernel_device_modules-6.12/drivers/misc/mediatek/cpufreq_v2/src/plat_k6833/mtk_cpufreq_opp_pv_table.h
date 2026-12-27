@@ -5,6 +5,7 @@
 
 #include "mtk_cpufreq_config.h"
 #include "mtk_cpufreq_platform.h"
+#include "mtk_cpufreq_b24g_big.h"
 
 #define NR_FREQ		16
 #define ARRAY_COL_SIZE	4
@@ -123,6 +124,10 @@ static unsigned int MT6833_B20GTbl[NR_FREQ * NR_MT_CPU_DVFS][ARRAY_COL_SIZE] = {
 	{ 450, 40, 4, 1 },
 };
 
+/* Vproc is the PMIC step: 0.4 V + Vproc * 6.25 mV */
+#define B24G_BIG_PV(khz, volt, pos_div, ...)				\
+	{ (khz) / 1000, ((volt) - VPROC_BASE) / VPROC_STEP, pos_div, 1 },
+
 static unsigned int MT6833_B24GTbl[NR_FREQ * NR_MT_CPU_DVFS][ARRAY_COL_SIZE] = {
 	/* Freq, Vproc, post_div, clk_div */
 	/* LL */
@@ -144,22 +149,7 @@ static unsigned int MT6833_B24GTbl[NR_FREQ * NR_MT_CPU_DVFS][ARRAY_COL_SIZE] = {
 	{ 500, 40, 4, 1 },
 
 	/* L */
-	{ 2400, 104, 1, 1 },
-	{ 2306, 101, 1, 1 },
-	{ 2203, 98, 1, 1 },
-	{ 2118, 95, 1, 1 },
-	{ 1993, 91, 1, 1 },
-	{ 1837, 86, 1, 1 },
-	{ 1650, 80, 2, 1 },
-	{ 1534, 75, 2, 1 },
-	{ 1418, 70, 2, 1 },
-	{ 1274, 64, 2, 1 },
-	{ 1129, 57, 2, 1 },
-	{ 1042, 54, 2, 1 },
-	{ 985, 51, 2, 1 },
-	{ 898, 47, 2, 1 },
-	{ 840, 45, 4, 1 },
-	{ 725, 40, 4, 1 },
+	MT6833_B24G_BIG_OPPS(B24G_BIG_PV)
 
 	/* CCI */
 	{ 1600, 96, 1, 1 },
