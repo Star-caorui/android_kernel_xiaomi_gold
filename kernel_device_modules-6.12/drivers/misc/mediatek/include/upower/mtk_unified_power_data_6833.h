@@ -15,6 +15,8 @@
 #ifndef UNIFIED_POWER_DATA_H
 #define UNIFIED_POWER_DATA_H
 
+#include "mtk_cpufreq_b24g_big.h"
+
 /* remember to sync to sspm upower */
 #define UPOWER_CSRAM_BASE 0x0012a000
 #define UPOWER_CSRAM_SIZE 0x3000 /* 12K bytes */
@@ -631,56 +633,19 @@ struct upower_tbl upower_tbl_cluster_l_B24G = {
 	},
 };
 
+/* a row of the big cluster's tables; they start with the lowest frequency */
+#define B24G_BIG_ROW(khz, _volt, pos_div, _cap, _dyn_pwr, _lkg_pwr, ...)	\
+	[UPOWER_OPP_NUM - 1 - B24G_BIG_##khz] = {				\
+		.cap = _cap, .volt = _volt, .dyn_pwr = _dyn_pwr,		\
+		.lkg_pwr = { _lkg_pwr, _lkg_pwr, _lkg_pwr, _lkg_pwr,		\
+			_lkg_pwr, _lkg_pwr } },
+/* the cluster's own power is not counted */
+#define B24G_BIG_CLS_ROW(khz, _volt, pos_div, _cap, ...)			\
+	[UPOWER_OPP_NUM - 1 - B24G_BIG_##khz] = { .cap = _cap, .volt = _volt },
+
 struct upower_tbl upower_tbl_b_B24G = {
 	.row = {
-		{.cap = 611, .volt = 65000, .dyn_pwr = 88853,
-			.lkg_pwr = {103988, 103988, 103988, 103988, 103988,
-				103988} },
-		{.cap = 667, .volt = 68125, .dyn_pwr = 113084,
-			.lkg_pwr = {112290, 112290, 112290, 112290, 112290,
-				112290} },
-		{.cap = 697, .volt = 69375, .dyn_pwr = 125369,
-			.lkg_pwr = {115611, 115611, 115611, 115611, 115611,
-				115611} },
-		{.cap = 732, .volt = 71875, .dyn_pwr = 147605,
-			.lkg_pwr = {122886, 122886, 122886, 122886, 122886,
-				122886} },
-		{.cap = 754, .volt = 73750, .dyn_pwr = 164400,
-			.lkg_pwr = {128501, 128501, 128501, 128501, 128501,
-				128501} },
-		{.cap = 753, .volt = 75625, .dyn_pwr = 186497,
-			.lkg_pwr = {134355, 134355, 134355, 134355, 134355,
-				134355} },
-		{.cap = 797, .volt = 80000, .dyn_pwr = 233693,
-			.lkg_pwr = {149134, 149134, 149134, 149134, 149134,
-				149134} },
-		{.cap = 836, .volt = 83750, .dyn_pwr = 282870,
-			.lkg_pwr = {163420, 163420, 163420, 163420, 163420,
-				163420} },
-		{.cap = 864, .volt = 86875, .dyn_pwr = 327217,
-			.lkg_pwr = {176240, 176240, 176240, 176240, 176240,
-				176240} },
-		{.cap = 893, .volt = 90000, .dyn_pwr = 374804,
-			.lkg_pwr = {189670, 189670, 189670, 189670, 189670,
-				189670} },
-		{.cap = 931, .volt = 93750, .dyn_pwr = 443644,
-			.lkg_pwr = {207838, 207838, 207838, 207838, 207838,
-				207838} },
-		{.cap = 952, .volt = 96875, .dyn_pwr = 505112,
-			.lkg_pwr = {224138, 224138, 224138, 224138, 224138,
-				224138} },
-		{.cap = 978, .volt = 99375, .dyn_pwr = 556944,
-			.lkg_pwr = {237797, 237797, 237797, 237797, 237797,
-				237797} },
-		{.cap = 995, .volt = 101250, .dyn_pwr = 597446,
-			.lkg_pwr = {248913, 248913, 248913, 248913, 248913,
-				248913} },
-		{.cap = 1011, .volt = 103125, .dyn_pwr = 646701,
-			.lkg_pwr = {260465, 260465, 260465, 260465, 260465,
-				260465} },
-		{.cap = 1024, .volt = 105000, .dyn_pwr = 697760,
-			.lkg_pwr = {272017, 272017, 272017, 272017, 272017,
-				272017} },
+		MT6833_B24G_BIG_OPPS(B24G_BIG_ROW)
 	},
 	.lkg_idx = DEFAULT_LKG_IDX,
 	.row_num = UPOWER_OPP_NUM,
@@ -697,38 +662,7 @@ struct upower_tbl upower_tbl_b_B24G = {
 
 struct upower_tbl upower_tbl_cluster_b_B24G = {
 	.row = {
-		{.cap = 611, .volt = 65000, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 667, .volt = 68125, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 697, .volt = 69375, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 732, .volt = 71875, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 754, .volt = 73750, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 753, .volt = 75625, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 797, .volt = 80000, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 836, .volt = 83750, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 864, .volt = 86875, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 893, .volt = 90000, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 931, .volt = 93750, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 952, .volt = 96875, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 978, .volt = 99375, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 995, .volt = 101250, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 1011, .volt = 103125, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
-		{.cap = 1024, .volt = 105000, .dyn_pwr = 0,
-			.lkg_pwr = {0, 0, 0, 0, 0, 0} },
+		MT6833_B24G_BIG_OPPS(B24G_BIG_CLS_ROW)
 	},
 	.lkg_idx = DEFAULT_LKG_IDX,
 	.row_num = UPOWER_OPP_NUM,
