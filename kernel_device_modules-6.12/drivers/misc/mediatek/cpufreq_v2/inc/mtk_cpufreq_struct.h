@@ -21,6 +21,7 @@
 struct mt_cpu_freq_info {
 	unsigned int cpufreq_khz;
 	unsigned int cpufreq_volt;
+	bool boost;	/* only used while cpufreq's boost is on */
 };
 
 struct opp_tbl_info {
@@ -66,6 +67,7 @@ struct mt_cpu_dvfs {
 	struct mt_cpu_freq_method *freq_tbl;	/* Frequency table */
 	struct mt_cpu_freq_info *opp_tbl;	/* OPP table */
 	int nr_opp_tbl;		/* size for OPP table */
+	int nr_boost_opp;	/* how many of them, from idx 0, are boost OPPs */
 	int idx_opp_tbl;	/* current OPP idx */
 	int idx_opp_ppm_base;	/* ppm update base */
 	int idx_opp_ppm_limit;	/* ppm update limit */

@@ -11,7 +11,8 @@
 #define __MTK_CPUFREQ_B24G_BIG_H__
 
 /*
- * ROW(khz, volt, pos_div, cap, dyn_pwr, lkg_pwr, cci_col), highest frequency first
+ * ROW(khz, volt, pos_div, cap, dyn_pwr, lkg_pwr, cci_col, boost), highest
+ * frequency first
  *
  * khz:		a plain number, the enum below is named after it
  * volt:	sign-off voltage in 10 uV. The EEM driver hands it to the firmware as
@@ -21,24 +22,27 @@
  * dyn_pwr:	dynamic power of a core at volt in uW, proportional to khz * volt^2
  * lkg_pwr:	leakage of a core at volt in uW
  * cci_col:	the column of CCI_B24GTbl (0..15) that has the OPP's CCI OPPs
+ * boost:	1 if the OPP is only used while cpufreq's boost is on, 0 if always. The
+ *		highest OPP with a 0 is what a capacity of 1024 stands for, so the
+ *		ones above it have a cap of 1024 as well
  */
 #define MT6833_B24G_BIG_OPPS(ROW)				\
-	ROW(2400000, 105000, 1, 1024, 697760, 272017,  0)	\
-	ROW(2306000, 103125, 1, 1011, 646701, 260465,  1)	\
-	ROW(2203000, 101250, 1,  995, 597446, 248913,  2)	\
-	ROW(2118000,  99375, 1,  978, 556944, 237797,  3)	\
-	ROW(1993000,  96875, 1,  952, 505112, 224138,  4)	\
-	ROW(1837000,  93750, 1,  931, 443644, 207838,  5)	\
-	ROW(1650000,  90000, 2,  893, 374804, 189670,  6)	\
-	ROW(1534000,  86875, 2,  864, 327217, 176240,  7)	\
-	ROW(1418000,  83750, 2,  836, 282870, 163420,  8)	\
-	ROW(1274000,  80000, 2,  797, 233693, 149134,  9)	\
-	ROW(1129000,  75625, 2,  753, 186497, 134355, 10)	\
-	ROW(1042000,  73750, 2,  754, 164400, 128501, 11)	\
-	ROW( 985000,  71875, 2,  732, 147605, 122886, 12)	\
-	ROW( 898000,  69375, 2,  697, 125369, 115611, 13)	\
-	ROW( 840000,  68125, 4,  667, 113084, 112290, 14)	\
-	ROW( 725000,  65000, 4,  611,  88853, 103988, 15)
+	ROW(2400000, 105000, 1, 1024, 697760, 272017,  0, 0)	\
+	ROW(2306000, 103125, 1, 1011, 646701, 260465,  1, 0)	\
+	ROW(2203000, 101250, 1,  995, 597446, 248913,  2, 0)	\
+	ROW(2118000,  99375, 1,  978, 556944, 237797,  3, 0)	\
+	ROW(1993000,  96875, 1,  952, 505112, 224138,  4, 0)	\
+	ROW(1837000,  93750, 1,  931, 443644, 207838,  5, 0)	\
+	ROW(1650000,  90000, 2,  893, 374804, 189670,  6, 0)	\
+	ROW(1534000,  86875, 2,  864, 327217, 176240,  7, 0)	\
+	ROW(1418000,  83750, 2,  836, 282870, 163420,  8, 0)	\
+	ROW(1274000,  80000, 2,  797, 233693, 149134,  9, 0)	\
+	ROW(1129000,  75625, 2,  753, 186497, 134355, 10, 0)	\
+	ROW(1042000,  73750, 2,  754, 164400, 128501, 11, 0)	\
+	ROW( 985000,  71875, 2,  732, 147605, 122886, 12, 0)	\
+	ROW( 898000,  69375, 2,  697, 125369, 115611, 13, 0)	\
+	ROW( 840000,  68125, 4,  667, 113084, 112290, 14, 0)	\
+	ROW( 725000,  65000, 4,  611,  88853, 103988, 15, 0)
 
 /* B24G_BIG_<khz>: the index of an OPP, 0 is the highest */
 #define B24G_BIG_IDX(khz, ...)	B24G_BIG_##khz,
