@@ -1230,6 +1230,12 @@ static int mtk_cpufreq_get_cpu_power( struct device *dev, unsigned long *uW, uns
 	return 0;
 }
 
+/* the highest frequency of a cluster, with or without its boost OPPs */
+static unsigned int _mt_cpufreq_max_freq(struct mt_cpu_dvfs *p, bool boost)
+{
+	return cpu_dvfs_get_freq_by_idx(p, boost ? 0 : p->nr_boost_opp);
+}
+
 #ifndef ONE_CLUSTER
 int cci_is_inited;
 #endif
@@ -1278,7 +1284,16 @@ static int _mt_cpufreq_init(struct cpufreq_policy *policy)
 		ret = _mt_cpufreq_setup_freqs_table(policy,
 				opp_tbl_info->opp_tbl, opp_tbl_info->size);
 
-		policy->cpuinfo.max_freq = cpu_dvfs_get_max_freq(p);
+		/*
+		 * The arch topology code takes the frequency that capacity 1024
+		 * and the frequency scale refer to from here when the policy is
+		 * created, once. Boost is off then, so it is not a boost OPP.
+		 */
+		policy->cpuinfo.max_freq = _mt_cpufreq_max_freq(p,
+				cpufreq_boost_enabled());
+		if (!cpufreq_boost_enabled() &&
+		    p->idx_opp_ppm_limit < p->nr_boost_opp)
+			p->idx_opp_ppm_limit = p->nr_boost_opp;
 		policy->cpuinfo.min_freq = cpu_dvfs_get_min_freq(p);
 
 		opp_tbl_m_info = &opp_tbls_m[id][lv];
@@ -1385,8 +1400,36 @@ static unsigned int _mt_cpufreq_get(unsigned int cpu)
 	return cpu_dvfs_get_cur_freq(p);
 }
 
+/*
+ * Not cpufreq_enable_boost_support(): its set_boost writes the policy's maximum
+ * into the request behind scaling_max_freq, for every policy, and so drops a
+ * limit user space has set.
+ */
+static int _mt_cpufreq_set_boost(struct cpufreq_policy *policy, int state)
+{
+	struct mt_cpu_dvfs *p = id_to_cpu_dvfs(_get_cpu_dvfs_id(policy->cpu));
+
+	if (!p)
+		return -EINVAL;
+
+	if (!p->nr_boost_opp)
+		return 0;
+
+	WRITE_ONCE(policy->cpuinfo.max_freq, _mt_cpufreq_max_freq(p, state));
+
+	/*
+	 * Let cpufreq apply the limits again within the new maximum. From its
+	 * work, as policy<n>/boost calls this with policy->rwsem held and the
+	 * global boost without.
+	 */
+	schedule_work(&policy->update);
+
+	return 0;
+}
+
 static struct freq_attr *_mt_cpufreq_attr[] = {
 	&cpufreq_freq_attr_scaling_available_freqs,
+	&cpufreq_freq_attr_scaling_boost_freqs,
 	NULL,
 };
 
@@ -1749,6 +1792,10 @@ static int _mt_cpufreq_pdrv_probe(struct platform_device *pdev)
 		}
 #endif
 	}
+	for_each_cpu_dvfs_only(j, p) {
+		if (p->nr_boost_opp)
+			_mt_cpufreq_driver.set_boost = _mt_cpufreq_set_boost;
+	}
 	cpufreq_register_driver(&_mt_cpufreq_driver);
 	hp_online = cpuhp_setup_state_nocalls(CPUHP_AP_ONLINE_DYN,
 						   "cpu_dvfs:online",
@@ -1864,6 +1911,10 @@ static int __init _mt_cpufreq_tbl_init(void)
 				table[i].driver_data = i;
 				table[i].frequency =
 				opp_tbl_info->opp_tbl[i].cpufreq_khz;
+				if (opp_tbl_info->opp_tbl[i].boost) {
+					table[i].flags = CPUFREQ_BOOST_FREQ;
+					p->nr_boost_opp++;
+				}
 			}
 
 			table[opp_tbl_info->size].driver_data = i;

@@ -351,7 +351,8 @@ OPP_TBL(CCI, B20G, 1, 3); /* opp_tbl_CCI_e0_0 */
 
 OPP_TBL(LL,   B24G, 2, 1); /* opp_tbl_LL_e0_0   */
 
-#define B24G_BIG_OP(khz, volt, ...)	OP(khz, volt),
+#define B24G_BIG_OP(khz, volt, pos_div, cap, dyn_pwr, lkg_pwr, cci_col, _boost) \
+	{ .cpufreq_khz = khz, .cpufreq_volt = volt, .boost = _boost },
 static struct mt_cpu_freq_info opp_tbl_L_e2_0[] = {
 	MT6833_B24G_BIG_OPPS(B24G_BIG_OP)
 };
