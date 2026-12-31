@@ -66,6 +66,9 @@ static int g_freq_level[CRTC_NUM] = {-1, -1, -1, -1};
 static bool g_freq_lp[CRTC_NUM] = {false, false, false, false};
 static long g_freq;
 static int step_size = 1;
+/* mtk-mmdvfs.c, which has no header for it */
+extern int mmdvfs_ap_ccf_enable(bool enable);
+
 static atomic_t g_mmdvfs_alive = ATOMIC_INIT(0);
 static atomic_t g_vcp_ref = ATOMIC_INIT(0);
 static atomic_t g_ap_ccf_state = ATOMIC_INIT(0);

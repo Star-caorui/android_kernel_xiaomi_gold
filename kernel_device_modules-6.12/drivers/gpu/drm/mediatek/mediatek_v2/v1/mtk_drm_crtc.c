@@ -170,7 +170,7 @@ static unsigned int cmdq_client_num;
 
 struct timespec64 atomic_flush_tval;
 struct timespec64 rdma_sof_tval;
-static void mmqos_hrt_dump(void);
+void mmqos_hrt_dump(void);
 
 bool hdr_en;
 static const char * const crtc_gce_client_str[] = {
@@ -361,7 +361,7 @@ void mtk_use_cabc_event(struct cmdq_pkt *handle, struct mtk_drm_crtc *mtk_crtc,
 {
 	int index = drm_crtc_index(&mtk_crtc->base);
 
-	CRTC_MMP_MARK(index, cabc_event, handle, line);
+	CRTC_MMP_MARK(index, cabc_event, (unsigned long)handle, line);
 
 	if (event == WAIT_AND_CLEAR_OPT)
 		cmdq_pkt_wfe(handle, mtk_crtc->gce_obj.event[EVENT_CABC_EOF]);
