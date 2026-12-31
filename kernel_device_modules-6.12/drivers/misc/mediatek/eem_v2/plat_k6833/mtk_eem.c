@@ -66,7 +66,7 @@
 #if IS_ENABLED(CONFIG_MTK_GPU_SUPPORT)
 #include "mtk_gpufreq.h"
 #endif
-#include <regulator/consumer.h>
+#include <linux/regulator/consumer.h>
 //#include "pmic_regulator.h"
 //#include "mtk_pmic_regulator.h"
 //#include "pmic_api_buck.h"

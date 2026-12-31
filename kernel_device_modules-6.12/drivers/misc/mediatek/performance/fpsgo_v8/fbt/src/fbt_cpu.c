@@ -1081,6 +1081,8 @@ static int fbt_set_l3_ct(int l3_cache_ct, int pid ,int spid_action ,int group )
 		ret=set_ct_task(pid,0);
 	}
 	return ret ;
+#else
+	return 0;
 #endif
 };
 
