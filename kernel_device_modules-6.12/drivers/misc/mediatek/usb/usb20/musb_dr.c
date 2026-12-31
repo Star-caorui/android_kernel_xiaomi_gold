@@ -49,6 +49,7 @@ static char *mailbox_state_string(enum mt_usb_vbus_id_state state)
 
 int mt_usb_set_vbus(struct otg_switch_mtk *otg_sx, int is_on)
 {
+#if 0	/* gold's OTG VBUS comes from the charger through extcon-mtk-usb */
 	struct mt_usb_glue *glue =
 		container_of(otg_sx, struct mt_usb_glue, otg_sx);
 	struct musb *musb = glue->mtk_musb;
@@ -70,7 +71,7 @@ int mt_usb_set_vbus(struct otg_switch_mtk *otg_sx, int is_on)
 	} else {
 		regulator_disable(vbus);
 	}
-
+#endif
 	return 0;
 }
 EXPORT_SYMBOL(mt_usb_set_vbus);
