@@ -1116,6 +1116,62 @@ int mi_dsi_panel_get_panel_info(struct mtk_dsi *dsi,
 		return panel_ext->funcs->get_panel_info(dsi->panel, buf);
 	}
 }
+extern int get_panel_dead_flag(void);
+
+static void mi_disp_set_dimming_delayed_work_handler(struct kthread_work *work)
+{
+	struct disp_work *cur_work = container_of(work,
+					struct disp_work, delayed_work.work);
+	struct mtk_dsi *dsi = (struct mtk_dsi *)(cur_work->data);
+	struct disp_feature_ctl ctl;
+
+	kfree(cur_work);
+
+	if (get_panel_dead_flag()) {
+		DISP_ERROR("panel is in esd process, cancel!\n");
+		return;
+	}
+
+	if (!dsi) {
+		DISP_ERROR("NULL dsi\n");
+		return;
+	}
+
+	if (dsi->mi_cfg.feature_val[DISP_FEATURE_DIMMING] == FEATURE_OFF) {
+		DISP_DEBUG("Dimming status off, do not need enable dimming\n");
+		return;
+	}
+
+	memset(&ctl, 0, sizeof(struct disp_feature_ctl));
+	ctl.feature_id = DISP_FEATURE_DIMMING;
+	ctl.feature_val = FEATURE_ON;
+
+	mi_dsi_panel_set_disp_param(dsi, &ctl);
+}
+
+/* gold's 36-02-0a panel turns dimming on again a little after it is on */
+void mi_dsi_panel_tigger_dimming_work(struct mtk_dsi *dsi)
+{
+	struct disp_feature *df = mi_get_disp_feature();
+	struct disp_display *dd_ptr = &df->d_display[mi_get_disp_id("primary")];
+	struct disp_work *cur_work;
+
+	cur_work = kzalloc(sizeof(*cur_work), GFP_KERNEL);
+	if (!cur_work)
+		return;
+
+	kthread_init_delayed_work(&cur_work->delayed_work,
+			mi_disp_set_dimming_delayed_work_handler);
+	cur_work->dd_ptr = dd_ptr;
+	cur_work->wq = &dd_ptr->pending_wq;
+	cur_work->data = dsi;
+
+	kthread_queue_delayed_work(&dd_ptr->d_thread.worker,
+			&cur_work->delayed_work,
+			msecs_to_jiffies(120));
+}
+EXPORT_SYMBOL(mi_dsi_panel_tigger_dimming_work);
+
 int mi_dsi_panel_get_wp_info(struct mtk_dsi *dsi, char *buf, size_t size)
 {
 	struct mtk_ddp_comp *comp =  NULL;

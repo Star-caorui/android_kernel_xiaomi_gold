@@ -217,6 +217,7 @@ void mi_dsi_panel_mi_cfg_state_update(struct mtk_dsi *dsi, int power_state);
 void mi_disp_cfg_init(struct mtk_dsi *dsi);
 void mi_dsi_panel_rewrite_enterDClut(char *exitDClut, char *enterDClut, int count);
 ssize_t mi_dsi_panel_read_and_update_dc_param(struct mtk_dsi *dsi);
+void mi_dsi_panel_tigger_dimming_work(struct mtk_dsi *dsi);
 int mi_dsi_panel_get_wp_info(struct mtk_dsi *dsi, char *buf, size_t size);
 int mi_dsi_panel_get_sn_info(struct mtk_dsi *dsi, char *buf, size_t size);
 int mi_dsi_panel_get_grayscale_info(struct mtk_dsi *dsi, char *buf, size_t size);
