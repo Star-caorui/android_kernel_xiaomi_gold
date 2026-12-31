@@ -22,20 +22,15 @@ struct GPIO_PINCTRL gpio_pinctrl_list_cam[
 	{"ldo_vcamafvdd_0"},
 	{"ldo_vcamd_1"},
 	{"ldo_vcamd_0"},
+/* N17 code for HQ-293325 by miaozhongshu at 2023/04/21 start */
 	{"ldo_vcamd1_1"},
 	{"ldo_vcamd1_0"},
+/* N17 code for HQ-293325 by miaozhongshu at 2023/04/21 end */
 	{"ldo_vcamio_1"},
 	{"ldo_vcamio_0"},
 	{"avdd1_gpio_1"},
 	{"avdd1_gpio_0"},
 };
-
-
-#if 1
-/*N6 code for HQ-398911 by yanzewen start*/
-static unsigned int dovdd_count = 0;
-/*N6 code for HQ-398911 by yanzewen end*/
-#endif
 
 /* for mipi switch platform */
 struct GPIO_PINCTRL gpio_pinctrl_list_switch[
@@ -116,13 +111,6 @@ static enum IMGSENSOR_RETURN gpio_init(
 		}
 	}
 
-
-#if 1
-/*N6 code for HQ-398911 by yanzewen start*/
-	dovdd_count = 0;
-/*N6 code for HQ-398911 by yanzewen end*/
-#endif
-
 	return ret;
 }
 
@@ -172,31 +160,8 @@ static enum IMGSENSOR_RETURN gpio_set(
 
 	mutex_lock(pgpio->pgpio_mutex);
 
-/*N6 code for HQ-398911 by yanzewen start*/
-	if (ppinctrl_state != NULL && !IS_ERR(ppinctrl_state)) {
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-09-19 start
-
-#if 1
-		if (pin == IMGSENSOR_HW_PIN_DOVDD) {
-			pr_info("walf gpio inital count = 0x%x", dovdd_count);
-			if (gpio_state == GPIO_STATE_L) {
-				dovdd_count = dovdd_count & (~(1<<sensor_idx_uint));
-				if (dovdd_count == 0) {
-					pinctrl_select_state(pgpio->ppinctrl, ppinctrl_state);
-				}
-				pr_info("walf gpio GPIO_STATE_L dovdd_count = 0x%x", dovdd_count);
-			} else {//GPIO_STATE_H
-				if (dovdd_count == 0)
-					pinctrl_select_state(pgpio->ppinctrl, ppinctrl_state);//GPIO_STATE_H,always set gpio high
-				dovdd_count = dovdd_count | 1<<sensor_idx_uint;
-				pr_info("walf gpio GPIO_STATE_H dovdd_count = 0x%x", dovdd_count);
-			}
-		} else
-#endif
-		{
-			pinctrl_select_state(pgpio->ppinctrl, ppinctrl_state);
-		}
-	}
+	if (ppinctrl_state != NULL && !IS_ERR(ppinctrl_state))
+		pinctrl_select_state(pgpio->ppinctrl, ppinctrl_state);
 	else
 		PK_DBG("%s : pinctrl err, PinIdx %d, Val %d\n",
 			__func__, pin, pin_state);

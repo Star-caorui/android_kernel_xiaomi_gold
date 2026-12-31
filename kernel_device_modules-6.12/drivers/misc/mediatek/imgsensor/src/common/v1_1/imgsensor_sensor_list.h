@@ -15,8 +15,38 @@ struct IMGSENSOR_INIT_FUNC_LIST {
 	MUINT32 (*init)(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 };
 
+/* N17 code for HQ-293325 by chenxiaoyong at 2023/04/21 start */
+UINT32 OV64B40_OFILM_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+/* N17 code for HQ-293325 by chenxiaoyong at 2023/04/21 end */
+/* N17 code for HQ-293325 by miaozhongshu at 2023/04/21 start */
+UINT32 OV50D40_SUNNY_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+/* N17 code for HQ-293325 by miaozhongshu at 2023/04/21 end */
+/* N17 code for HQ-293326 by zhaoyue start*/
+UINT32 OV16A1Q_AAC_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+UINT32 OV16A1Q_SUNNY_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+UINT32 GC16B3_AAC_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+UINT32 GC16B3_SUNNY_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+/* N17 code for HQ-293326 by zhaoyue end*/
+/* N17 code for HQ-293327 by changqi start*/
+UINT32 OV08D10_AAC_ULTRA_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+UINT32 OV08D10_SUNNY_ULTRA_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+/* N17 code for HQ-293327 by changqi end*/
+/* N17 code for HQ-293329 by wuzhenyue start*/
+UINT32 SC202CS_AAC_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT  **pfFunc);
+/* N17 code for HQ-293329 by wuzhenyue end*/
+/* N17 code for HQ-293328 by yinrong start*/
+UINT32 SC202PCS_AAC_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+/* N17 code for HQ-293328 by yinrong end*/
+/* N17 code for HQ-293329 by wuzhenyue start*/
+UINT32 SC202CS_SUNNY_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT  **pfFunc);
+/* N17 code for HQ-293329 by wuzhenyue end*/
+/* N17 code for HQ-293329 by wuzhenyue start*/
+UINT32 SC202CS_SUNNY2_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT  **pfFunc);
+/* N17 code for HQ-293329 by wuzhenyue end*/
+/* N17 code for HQ-293328 by yinrong start*/
+UINT32 SC202PCS_SUNNY_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+/* N17 code for HQ-293328 by yinrong end*/
 /*IMX*/
-UINT32 IMX06C_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 IMX586_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 IMX766_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 IMX766DUAL_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
@@ -96,7 +126,6 @@ UINT32 OV48C_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 OV05A20_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 /*S5K*/
 UINT32 S5KJD1_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 S5KJN1SQ03_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 S5K2LQSX_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 S5K4H7_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 S5K4H7FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
@@ -129,7 +158,12 @@ UINT32 S5K8AAYX_PVI_YUV_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 S5K5E8YX_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 S5K3P9SP_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 S5KHM2SP_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 S5KHP3_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+//N17 code for HQ-293325 by wangqiang start
+UINT32 S5KHM6_SEMCO_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+//N17 code for HQ-293325 by wangqiang end
+//N17 code for HQ-293325 by wuzhenyue start
+UINT32 S5KHM6_AAC_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
+//N17 code for HQ-293325 by wuzhenyue end
 /*HI*/
 UINT32 HI841_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 HI707_YUV_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
@@ -203,57 +237,6 @@ UINT32 IMX355_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 OV13B10_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 OV13B10MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
 UINT32 OV02B10_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-
-#if 1
-UINT32 S5KHP3_SAMSUNG_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-
-UINT32 S5KHP3_SUNNY_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-
-UINT32 OV32D40_OFILM_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 OV32D40_TRULY_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-
-UINT32 GC08A8_AAC_ULTRA_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 GC08A8_SUNNY_ULTRA_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-
-
-UINT32 SC202CS_AAC_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 SC202CS_TRULY_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-
-#endif
-
-
-/******************************************************************************
-code for O7 start
- ******************************************************************************/
-//O7 code for HQ-390085 by wuzhenyue at 20240702 start
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-UINT32 S5KHM6_OFILM_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-//O7 code for HQ-390090 by wuzhenyue at 20240708 start
-UINT32 S5KHM6_AAC_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 S5KHM6_SUNNY_MAIN_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-//O7 code for HQ-390090 by wuzhenyue at 20240708 end
-//O7 code for HQ-390096 by zhaoyue at 20240702 start
-UINT32 OV20B40_OFILM_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 OV20B40_SUNNY_FRONT_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-//O7 code for HQ-390096 by zhaoyue at 20240702 end
-/*O7 code for HQ-390099 by changqi end*/
-UINT32 SC202V_TRULY_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-UINT32 SC202V_AAC_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-/*O7 code for HQ-390102 by zhanglinjun at 20240801 start*/
-UINT32 SC202V_TRULY2_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-/*O7 code for HQ-390102 by zhanglinjun at 20240801 end*/
-/*O7 code for HQ-390099 by changqi end*/
-/*O7 code for HQ-390104 by chenxiaoyong at 20240702 start*/
-UINT32 OV02F1B_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-/*O7 code for HQ-390104 by chenxiaoyong at 20240702 end*/
-/*O7 code for HQ-390106 by geyanjie at 20240704 start*/
-UINT32 OV02F1B_SUNNY_MIPI_RAW_SensorInit(struct SENSOR_FUNCTION_STRUCT **pfFunc);
-/*O7 code for HQ-390106 by geyanjie at 20240704 end*/
-#endif
-//O7 code for HQ-390085 by wuzhenyue at 20240702 end
-/******************************************************************************
-code for O7 end
- ******************************************************************************/
 
 extern struct IMGSENSOR_SENSOR_LIST gimgsensor_sensor_list[];
 
