@@ -108,6 +108,7 @@ void qos_sram_init(void __iomem *regs, unsigned int bound)
 
 void qos_force_polling_mode(int enable, unsigned int userID)
 {
+#if !IS_ENABLED(CONFIG_MTK_TINYSYS_SSPM_V2) /* its firmware does not have the command */
 	struct qos_ipi_data qos_ipi_d;
 
 	qos_ipi_d.cmd = QOS_IPI_FORCE_POLLING;
@@ -117,17 +118,20 @@ void qos_force_polling_mode(int enable, unsigned int userID)
 	qos_ipi_to_sspm_scmi_command(qos_ipi_d.cmd,
 		qos_ipi_d.u.qos_force_polling.userID,
 		qos_ipi_d.u.qos_force_polling.enable, 0, 0);
+#endif
 }
 EXPORT_SYMBOL_GPL(qos_force_polling_mode);
 
 void qos_evt_tri_dbg_enable(int enable)
 {
+#if !IS_ENABLED(CONFIG_MTK_TINYSYS_SSPM_V2) /* its firmware does not have the command */
 	struct qos_ipi_data qos_ipi_d;
 
 	qos_ipi_d.cmd = QOS_IPI_EVT_TRI_DEBUG;
 	qos_ipi_d.u.qos_evt_tri_dbg.enable = enable;
 	qos_ipi_to_sspm_scmi_command(qos_ipi_d.cmd,
 		qos_ipi_d.u.qos_evt_tri_dbg.enable, 0, 0, 0);
+#endif
 }
 EXPORT_SYMBOL_GPL(qos_evt_tri_dbg_enable);
 
@@ -184,7 +188,9 @@ int mtk_qos_probe(struct platform_device *pdev,
 		}
 	}
 	/* get legacy enable/disable flag */
-	qos->legacy_support_v1 = of_property_read_bool(node, "legacy-support-v1");
+	/* the chips with SSPM v2 (MT6833) have no shared SRAM either */
+	qos->legacy_support_v1 = of_property_read_bool(node, "legacy-support-v1") ||
+		IS_ENABLED(CONFIG_MTK_TINYSYS_SSPM_V2);
 
 	if (qos->legacy_support_v1) {
 		//Not enable mtk qos in recovery mode
