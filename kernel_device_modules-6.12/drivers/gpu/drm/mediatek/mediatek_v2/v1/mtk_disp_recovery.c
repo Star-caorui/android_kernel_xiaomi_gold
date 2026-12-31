@@ -685,6 +685,22 @@ done:
 	return ret;
 }
 
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+/* the panels ask whether they are being recovered */
+static atomic_t panel_dead;
+int get_panel_dead_flag(void)
+{
+	return atomic_read(&panel_dead);
+}
+EXPORT_SYMBOL(get_panel_dead_flag);
+
+void set_panel_dead_flag(int value)
+{
+	atomic_set(&panel_dead, value);
+}
+EXPORT_SYMBOL(set_panel_dead_flag);
+#endif
+
 static int mtk_drm_esd_recover(struct drm_crtc *crtc)
 {
 	struct mtk_drm_crtc *mtk_crtc = to_mtk_crtc(crtc);
@@ -696,6 +712,9 @@ static int mtk_drm_esd_recover(struct drm_crtc *crtc)
 	struct mtk_dsi *dsi = NULL;
 	bool skip_refresh = false;
 
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+	atomic_set(&panel_dead, 1);
+#endif
 	CRTC_MMP_EVENT_START(index, esd_recovery, 0, 0);
 	if (crtc->state && !crtc->state->active) {
 		DDPMSG("%s: crtc is inactive\n", __func__);
@@ -782,6 +801,9 @@ static int mtk_drm_esd_recover(struct drm_crtc *crtc)
 
 	CRTC_MMP_MARK(index, esd_recovery, 0, 4);
 
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+	mtk_ddp_comp_io_cmd(output_comp, NULL, ESD_RESTORE_BACKLIGHT, NULL);
+#endif
 
 	mtk_crtc_hw_block_ready(crtc);
 
@@ -807,6 +829,9 @@ static int mtk_drm_esd_recover(struct drm_crtc *crtc)
 	CRTC_MMP_MARK(index, esd_recovery, 0, 5);
 
 done:
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+	atomic_set(&panel_dead, 0);
+#endif
 	CRTC_MMP_EVENT_END(index, esd_recovery, 0, ret);
 	mtk_drm_trace_end();
 

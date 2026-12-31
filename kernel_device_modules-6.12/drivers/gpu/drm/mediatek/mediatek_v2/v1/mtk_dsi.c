@@ -6245,6 +6245,10 @@ static void mtk_output_dsi_enable(struct mtk_dsi *dsi,
 			power_on_time = ktime_get();
 		}
 #endif
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+		if (dsi->ddp_comp.mtk_crtc && dsi->ddp_comp.mtk_crtc->mi_esd_ctx)
+			dsi->ddp_comp.mtk_crtc->mi_esd_ctx->panel_init = true;
+#endif
          /*O6 code for HQ-392826 by zhaobeidou at 2024/07/11 start*/
 #ifdef CONFIG_MI_ESD_SUPPORT
 		atomic_set(&is_lcm_inited_esd,1);
@@ -6755,6 +6759,14 @@ SKIP_WAIT_FRAME_DONE:
 #endif
 		}
 	}
+
+#ifdef CONFIG_MI_DISP_ESD_CHECK
+	if (mtk_crtc->mi_esd_ctx && atomic_read(&mtk_crtc->mi_esd_ctx->err_flag_event) &&
+		dsi->panel && dsi->ext && dsi->ext->funcs && dsi->ext->funcs->power_down) {
+		DDPINFO("[ESD] lcm power down after dsi\n");
+		dsi->ext->funcs->power_down(dsi->panel);
+	}
+#endif
 
 	/* set DSI into ULPS mode */
 	mtk_dsi_reset_engine(dsi);
@@ -15283,20 +15295,6 @@ static int mtk_dsi_io_cmd(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle,
 		writel_relaxed(reg, comp->regs + DSI_INTEN);
 	}
 		break;
-/*O6 code for HQ-392826 by zhaobeidou at 2024/07/11 start*/
-#ifdef CONFIG_MI_ESD_SUPPORT
-	case ESD_RESTORE_BACKLIGHT:
-	{
-		struct mtk_dsi *dsi = container_of(comp, struct mtk_dsi, ddp_comp);
-		panel_ext = mtk_dsi_get_panel_ext(comp);
-		if (panel_ext && panel_ext->funcs &&
-				panel_ext->funcs->esd_restore_backlight) {
-			panel_ext->funcs->esd_restore_backlight(dsi, dsi->panel);
-		}
-	}
-		break;
-#endif
-/*O6 code for HQ-392826 by zhaobeidou at 2024/07/11 end*/
 	case LCM_RESET:
 	{
 		struct mtk_dsi *dsi =
@@ -16028,7 +16026,7 @@ static int mtk_dsi_io_cmd(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle,
 		dual_te_init((struct drm_crtc *)params);
 	}
 		break;
-#ifdef CONFIG_MI_DISP_ESD_CHECK
+#if defined(CONFIG_MI_ESD_SUPPORT) || defined(CONFIG_MI_DISP_ESD_CHECK)
 	case ESD_RESTORE_BACKLIGHT:
 	{
 		struct mtk_dsi *dsi = container_of(comp, struct mtk_dsi, ddp_comp);
@@ -16039,7 +16037,7 @@ static int mtk_dsi_io_cmd(struct mtk_ddp_comp *comp, struct cmdq_pkt *handle,
 #ifdef CONFIG_MI_DISP_PANEL_COUNT
 			mi_dsi_panel_count_enter(dsi->panel, PANEL_ESD, 1, 1);
 #endif
-			panel_ext->funcs->esd_restore_backlight(dsi->panel);
+			panel_ext->funcs->esd_restore_backlight(dsi, dsi->panel);
 		}
 	}
 		break;
