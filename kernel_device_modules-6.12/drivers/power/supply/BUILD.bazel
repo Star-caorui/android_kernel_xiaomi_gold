@@ -1,5 +1,6 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
 load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS",)
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
 package(
@@ -56,6 +57,9 @@ ddk_headers(
     hdrs = glob(["**/*.h"]), # export all headers for other modules to use
 )
 
+# struct charger_ops has a member more with it, so all of them need it, as the Makefile has it
+CHARGER_DEFINES = ["CONFIG_MTK_SOFT_HVDCP_2"]
+
 SPLIT_TYPE_CHG_MODULES = [
     "mt6379",
 ]
@@ -74,6 +78,22 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
+    local_defines = CHARGER_DEFINES,
+)
+
+define_mgk_ddk_ko(
+    name = "hq_notify",
+    srcs = [
+        "hq_notify.c",
+    ],
+    hdrs = [
+        "hq_notify.h",
+    ],
+    includes = ["."],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -83,29 +103,48 @@ define_mgk_ddk_ko(
         "mtk_battery_interface.c",
     ],
     hdrs = [
+        "adapter_class.h",
+        "charger_class.h",
         "mtk_battery.h",
         "mtk_battery_daemon.h",
+        "mtk_charger.h",
+        "mtk_charger_algorithm_class.h",
         "mtk_gauge.h",
+        "mtk_smartcharging.h",
     ],
     includes = ["."],
-    header_deps = [ "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
-                    "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:ddk_public_headers".format(kernel_version),
-    ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:ddk_public_headers".format(kernel_version),
+    ]),
     ko_deps = [
         "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/power_throttling:pmic_lbat_service".format(kernel_version),
+    ] + ([
+        ":charger_class",
+        ":hq_notify",
+        ":mt6359p_battery",
+        ":mtk_charger_algorithm_class",
+        ":mtk_charger_framework",
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
+    ] if "gold.config" in DEFCONFIG_OVERLAYS else [
         "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:hq_charger_class".format(kernel_version),
-    ],
+    ]),
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
-        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/charger_class",
-        "-I$(DEVICE_MODULES_PATH)/drivers/misc/typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
-        
-    ],
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/charger_class",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/typec/tcpc/inc",
+    ]),
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -122,6 +161,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -138,6 +178,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -147,32 +188,48 @@ define_mgk_ddk_ko(
         "mtk_basic_charger.c",
         "mtk_charger.c",
         "mtk_charger_intf.c",
+        "mtk_jeita.c",
         "mtk_pulse_charger.c",
     ],
     hdrs = glob([
+        "hq_notify.h",
+        "mtk_battery.h",
+        "mtk_battery_daemon.h",
         "mtk_charger.h",
         "mtk_charger_algorithm_class.h",
+        "mtk_gauge.h",
+        "mtk_pe5.h",
         "mtk_smartcharging.h",
     ]),
-    header_deps = [ "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
-                    "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:ddk_public_headers".format(kernel_version),
-    ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:ddk_public_headers".format(kernel_version),
+    ]),
     includes = ["."],
     ko_deps = [
         ":adapter_class",
         ":charger_class",
-        ":mtk_battery_manager",
         ":mtk_charger_algorithm_class",
-    ],
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mtk_disp_notify".format(kernel_version),
+    ] + ([
+        ":hq_notify",
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
+    ] if "gold.config" in DEFCONFIG_OVERLAYS else []),
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/charger_class",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/typec/tcpc/inc",
-    ],
+    ]),
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -181,6 +238,10 @@ define_mgk_ddk_ko(
         "mtk_pd_adapter.c",
     ],
     includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
     ko_deps = [
         "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
         ":adapter_class",
@@ -188,12 +249,14 @@ define_mgk_ddk_ko(
         ":mtk_charger_framework",
     ],
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -215,6 +278,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -229,6 +293,10 @@ define_mgk_ddk_ko(
         "mtk_charger.h",
         "mtk_smartcharging.h",
     ]),
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
     ko_deps = [
         ":adapter_class",
         ":charger_class",
@@ -236,12 +304,14 @@ define_mgk_ddk_ko(
         ":mtk_charger_framework",
     ],
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -269,6 +339,10 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+    ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -296,6 +370,10 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+    ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -323,6 +401,10 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+    ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -350,6 +432,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -361,22 +444,30 @@ define_mgk_ddk_ko(
     ],
     includes = ["."],
     hdrs = glob([
+        "mtk_battery.h",
         "mtk_charger.h",
         "mtk_smartcharging.h",
     ]),
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
     ko_deps = [
         ":adapter_class",
         ":charger_class",
+        ":mtk_battery_manager",
         ":mtk_charger_algorithm_class",
         ":mtk_charger_framework",
     ],
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -404,6 +495,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -431,6 +523,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -440,25 +533,36 @@ define_mgk_ddk_ko(
     ],
     includes = ["."],
     header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
         "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
-    ],
+    ]),
     hdrs = glob([
         "mtk_chg_type_det.h",
     ]),
-    ko_deps = [
-	"//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:tcpc_class".format(kernel_version),
+    ko_deps = ([
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
+    ] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:tcpc_class".format(kernel_version),
+    ]) + [
         ":adapter_class",
         ":charger_class",
         ":mtk_charger_algorithm_class",
         ":mtk_charger_framework",
     ],
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
-        "-I$(DEVICE_MODULES_PATH)/drivers/misc/hq_typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
-    ],
+    ] + ([
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
+    ] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/hq_typec/tcpc/inc",
+    ]),
+    local_defines = CHARGER_DEFINES,
 )
 
 [define_mgk_ddk_ko(
@@ -473,29 +577,54 @@ define_mgk_ddk_ko(
         "{}-gauge.c".format(gauge),
     ],
     includes = ["."],
-    
+    hdrs = [
+        "adapter_class.h",
+        "charger_class.h",
+        "mtk_battery.h",
+        "mtk_battery_daemon.h",
+        "mtk_charger.h",
+        "mtk_charger_algorithm_class.h",
+        "mtk_gauge.h",
+        "mtk_smartcharging.h",
+    ],
     ko_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mtk_disp_notify".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
-        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:hq_fg_class".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/power_throttling:pmic_lbat_service".format(kernel_version),
-	"//kernel_device_modules-{}/drivers/power/supply/hq_chg/tiny_battery_secrete:battery_auth_class".format(kernel_version),
-        ":mtk_battery_manager",
-	"//kernel_device_modules-{}/drivers/power/supply/hq_chg/common:hq_notify".format(kernel_version),
-    ],
-    header_deps = [ "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
-                    "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:ddk_public_headers".format(kernel_version),
-		   "//kernel_device_modules-{}/drivers/power/supply/hq_chg/tiny_battery_secrete:ddk_public_headers".format(kernel_version),
-    ],
+    ] + ([
+        ":charger_class",
+        ":hq_notify",
+        ":mtk_charger_algorithm_class",
+        ":mtk_charger_framework",
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
+    ] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:hq_fg_class".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/tiny_battery_secrete:battery_auth_class".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/common:hq_notify".format(kernel_version),
+    ]),
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/misc/hq_typec/tcpc:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/charger_class:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/power/supply/hq_chg/tiny_battery_secrete:ddk_public_headers".format(kernel_version),
+    ]),
     copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
-        "-I$(DEVICE_MODULES_PATH)/drivers/misc/hq_typec/tcpc/inc",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
-        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/charger_class",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
-	"-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/tiny_battery_secrete",
-	"-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/common/include",
-    ],
+    ] + ([
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
+    ] if "gold.config" in DEFCONFIG_OVERLAYS else [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/hq_typec/tcpc/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/charger_class",
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/tiny_battery_secrete",
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/common/include",
+    ]),
+    local_defines = CHARGER_DEFINES,
 ) for gauge in LEGACY_GAUGE_MODULES]
 
 [define_mgk_ddk_ko(
@@ -532,6 +661,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
 	"-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/common/include",
     ],
+    local_defines = CHARGER_DEFINES,
 ) for gauge in GAUGE_MODULES]
 
 define_mgk_ddk_ko(
@@ -555,6 +685,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -563,14 +694,21 @@ define_mgk_ddk_ko(
         "mt6360_pmu_chg.c",
     ],
     includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
     ko_deps = [
         "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
         ":adapter_class",
         ":charger_class",
+        ":mtk_charger_algorithm_class",
         ":mtk_charger_framework",
         ":mtk_chg_type_det",
     ],
     copts = [
+        "-DCONFIG_MTK_SOFT_HVDCP_2",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
@@ -600,6 +738,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 ) for chg in SIMPLE_CHG_MODULES]
 
 [define_mgk_ddk_ko(
@@ -624,6 +763,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
 ) for chg in SPLIT_TYPE_CHG_MODULES]
 
 define_mgk_ddk_ko(
@@ -650,6 +790,7 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/hq_chg/charger_class",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/typec/tcpc/inc",
     ],
+    local_defines = CHARGER_DEFINES,
 )
 
 define_mgk_ddk_ko(
@@ -673,4 +814,119 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
         "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
     ],
+    local_defines = CHARGER_DEFINES,
+)
+
+define_mgk_ddk_ko(
+    name = "sc8551x_charger",
+    srcs = [
+        "sc8551x_charger.c",
+    ],
+    hdrs = [
+        "charger_class.h",
+        "hq_notify.h",
+    ],
+    includes = ["."],
+    ko_deps = [
+        ":charger_class",
+        ":hq_notify",
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+    ],
+    local_defines = CHARGER_DEFINES,
+)
+
+define_mgk_ddk_ko(
+    name = "ln8000_charger",
+    srcs = [
+        "ln8000_charger.c",
+    ],
+    hdrs = [
+        "charger_class.h",
+        "hq_notify.h",
+        "ln8000.h",
+    ],
+    includes = ["."],
+    ko_deps = [
+        ":charger_class",
+        ":hq_notify",
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+    ],
+    local_defines = CHARGER_DEFINES,
+)
+
+define_mgk_ddk_ko(
+    name = "hq_charger_sysfs",
+    srcs = [
+        "hq_charger_sysfs.c",
+    ],
+    hdrs = [
+        "adapter_class.h",
+        "charger_class.h",
+        "mtk_battery.h",
+        "mtk_charger.h",
+        "mtk_charger_algorithm_class.h",
+    ],
+    includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        ":adapter_class",
+        ":charger_class",
+        ":mtk_battery_manager",
+        ":mtk_charger_algorithm_class",
+        ":mtk_charger_framework",
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:tcpc_class".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
+    ],
+    local_defines = CHARGER_DEFINES,
+)
+
+define_mgk_ddk_ko(
+    name = "xm_chg_dfs",
+    srcs = [
+        "xm_chg_dfs.c",
+    ],
+    hdrs = [
+        "adapter_class.h",
+        "charger_class.h",
+        "hq_notify.h",
+        "mtk_battery.h",
+        "mtk_charger.h",
+        "xm_chg_dfs.h",
+    ],
+    includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        ":adapter_class",
+        ":charger_class",
+        ":hq_notify",
+        ":mtk_battery_manager",
+        ":mtk_charger_framework",
+        "//kernel_device_modules-{}/drivers/misc/xiaomi/miev:miev".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/usb/usb20/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply/ufcs",
+    ],
+    local_defines = CHARGER_DEFINES,
 )
