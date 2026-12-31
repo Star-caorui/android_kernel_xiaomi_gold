@@ -23,9 +23,6 @@
  ***************************************************************************/
 #undef pr_fmt
 #define pr_fmt(fmt) KBUILD_MODNAME " %s(%d) :" fmt, __func__, __LINE__
-/*O6 code for HQ-402448 by p-zhaobeidou3 at 2024/07/19 start */
-#define BOOT_BACKLIGHT 307
-/*O6 code for HQ-402448 by p-zhaobeidou3 at 2024/07/19 end */
 
 static int mtk_set_brightness(struct led_classdev *led_cdev,
 					 enum led_brightness brightness);
@@ -641,10 +638,6 @@ int mt_leds_parse_dt(struct mt_led_data *mdev, struct fwnode_handle *fwnode)
 	} else {
 		mdev->conf.cdev.brightness = mdev->conf.cdev.max_brightness * 40 / 100;
 	}
-
-	/*O6 code for HQ-402448 by p-zhaobeidou3 at 2024/07/19 start */
-	mdev->conf.cdev.brightness = BOOT_BACKLIGHT;
-	/*O6 code for HQ-402448 by p-zhaobeidou3 at 2024/07/19 end */
 
 	strscpy(mdev->desp.name, mdev->conf.cdev.name,
 		sizeof(mdev->desp.name));

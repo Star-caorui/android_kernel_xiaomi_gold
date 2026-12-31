@@ -189,10 +189,6 @@ int disp_met_set(void *data, u64 val);
 #define RDMA_BG_CON_1_TOP REG_FLD_MSB_LSB(12, 0)
 #define RDMA_BG_CON_1_BOTTOM REG_FLD_MSB_LSB(28, 16)
 
-/*O6 code for HQ-400726 by p-zhaobeidou3 at 2024/07/15 start*/
-#define RDMA_FIFO_UNDERFLOW_BUFFER_SIZE 500
-/*O6 code for HQ-400726 by p-zhaobeidou3 at 2024/07/15 end*/
-
 /* golden setting */
 enum GS_RDMA_FLD {
 	GS_RDMA_PRE_ULTRA_TH_LOW = 0,
@@ -733,12 +729,10 @@ void mtk_rdma_cal_golden_setting(struct mtk_ddp_comp *comp,
 
 	/* DISP_RDMA_FIFO_CON */
 
-	/*O6 code for HQ-400726 by p-zhaobeidou3 at 2024/07/15 start*/
 	if (gsc->is_vdo_mode || (rdma->data->dsi_buffer))
-		gs[GS_RDMA_OUTPUT_VALID_FIFO_TH] = RDMA_FIFO_UNDERFLOW_BUFFER_SIZE;
+		gs[GS_RDMA_OUTPUT_VALID_FIFO_TH] = 0;
 	else
 		gs[GS_RDMA_OUTPUT_VALID_FIFO_TH] = gs[GS_RDMA_PRE_ULTRA_TH_LOW];
-	/*O6 code for HQ-400726 by p-zhaobeidou3 at 2024/07/15 end*/
 
 	if (rdma->data->dsi_buffer) {
 		struct mtk_drm_private *priv = comp->mtk_crtc->base.dev->dev_private;
