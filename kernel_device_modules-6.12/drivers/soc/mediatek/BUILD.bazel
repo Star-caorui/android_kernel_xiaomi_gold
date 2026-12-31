@@ -227,3 +227,17 @@ define_mgk_ddk_ko(
     hdrs = glob(["**/*.h"]),
     includes = ["."],
 )
+
+define_mgk_ddk_ko(
+    name = "mtk-mmsys",
+    srcs = ["mtk-mmsys.c"],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk-mutex",
+    srcs = ["mtk-mutex.c"],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)

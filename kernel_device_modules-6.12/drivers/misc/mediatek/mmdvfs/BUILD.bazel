@@ -101,6 +101,13 @@ define_mgk_ddk_ko(
 )
 
 define_mgk_ddk_ko(
+    name = "mtk-mmdvfs-ccu",
+    srcs = ["mtk-mmdvfs-ccu.c"],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
     name = "mtk-mmdvfs-v3-start",
     srcs = [],
     conditional_srcs = {

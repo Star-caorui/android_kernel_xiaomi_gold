@@ -1,3 +1,4 @@
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 # SPDX-License-Identifier: GPL-2.0
 #
 # Copyright (C) 2024 MediaTek Inc.
@@ -214,8 +215,9 @@ define_mgk_ddk_ko(
 	module_type = "main",
 	ko_deps = [
 		":tmem",
+	] + ([] if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else [
 		":tmem_ffa",
-	],
+	]),
 )
 
 define_mgk_ddk_ko(
@@ -270,8 +272,9 @@ define_mgk_ddk_ko(
 	ko_deps = [
 		"{}:gz_tz_system".format(gz_package),
 		"{}:iommu_gz".format(iommu_package),
+	] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
 		"{}:mcDrvModule".format(tee_package),
-	],
+	]),
 	local_defines = tmem_config["local_defines"],
 	copts = tmem_config["copts"],
 )

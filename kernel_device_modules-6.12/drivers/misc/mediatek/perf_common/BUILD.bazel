@@ -41,6 +41,7 @@ define_mgk_ddk_ko(
     ],
     hdrs = glob(["*.h", "**/*.h"]),
     ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cpufreq_v2/src:CPU_DVFS".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/qos:mtk_qos".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/dvfsrc:mtk-dvfsrc-helper".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/sched:cpufreq_sugov_ext".format(kernel_version),

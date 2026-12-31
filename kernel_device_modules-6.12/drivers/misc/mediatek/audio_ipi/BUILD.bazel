@@ -8,6 +8,12 @@ package(
     ],
 )
 
+ddk_headers(
+    name = "ddk_public_headers",
+    hdrs = glob(["**/*.h"]),
+    includes = ["include"],
+)
+
 filegroup(
     name = "ddk_kconfigs",
     srcs = glob([

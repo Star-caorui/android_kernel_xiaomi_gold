@@ -1,3 +1,4 @@
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 load("@mgk_info//:kernel_version.bzl", "kernel_version")
@@ -109,8 +110,9 @@ define_mgk_ddk_ko(
 		"//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_md_all".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/soc/mediatek:mtk-dvfsrc".format(kernel_version),
+	] + ([] if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else [
 		"//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
-	],
+	]),
 	header_deps = [
 		"//kernel_device_modules-{}/drivers/misc/mediatek/ccci_util:ccci_util_header".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/ccmni:ccmni_header".format(kernel_version),

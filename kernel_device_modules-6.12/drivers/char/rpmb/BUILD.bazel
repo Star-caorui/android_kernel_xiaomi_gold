@@ -1,4 +1,5 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 load("@mgk_info//:kernel_version.bzl", "kernel_version")
 
@@ -82,10 +83,11 @@ define_mgk_ddk_ko(
 		"drrpmb_gp/public/drrpmb_gp_Api.h",
 	],
 	ko_deps = [
-		"//kernel_device_modules-{}/drivers/tee/gud:mcDrvModule".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/char/rpmb:rpmb".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/ufs:ufs-mediatek-mod".format(kernel_version),
-	],
+	] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
+		"//kernel_device_modules-{}/drivers/tee/gud:mcDrvModule".format(kernel_version),
+	]),
 	includes = [
 		".",
 		"drrpmb_gp/public",

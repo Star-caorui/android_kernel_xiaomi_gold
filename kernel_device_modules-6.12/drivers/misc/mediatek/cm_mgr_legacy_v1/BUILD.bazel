@@ -1,5 +1,6 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
 load("@mgk_info//:kernel_version.bzl", "kernel_version")
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
 package(
@@ -66,23 +67,60 @@ define_mgk_ddk_ko(
 	],
 	hdrs = [
 		"mtk_cm_mgr_common.h",
-	] + glob([
-		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat/dvfsrc-exp.h",
-	]),
+	],
 	copts = [
 		"-Wall",
 		"-Werror",
 		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cm_mgr_legacy_v1",
 		"-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
 		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/tinysys_scmi",
-		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat"
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
 	],
 	ko_deps = [
-		":mtk_cm_ipi_legacy_v1",
+		"//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mtk_disp_notify".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/soc/mediatek:mtk-dvfsrc".format(kernel_version),
+	] + ([
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v2:sspm".format(kernel_version),
+	] if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else [
+		":mtk_cm_ipi_legacy_v1",
 		"//kernel_device_modules-{}/drivers/misc/mediatek/tinysys_scmi:tinysys-scmi".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v3:sspm_v3".format(kernel_version),
+	]),
+	out = "mtk_cm_mgr.ko" if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else "mtk_cm_mgr_legacy_v1.ko",
+)
+
+define_mgk_ddk_ko(
+	name = "mtk_cm_mgr_mt6833",
+	srcs = [
+		"mtk_cm_mgr_mt6833.c",
+	],
+	includes = [
+		".",
+	],
+	hdrs = [
+		"mtk_cm_mgr_mt6833.h",
+		"mtk_cm_mgr_reg_mt6833.h",
+		"mtk_cm_mgr_events_mt6833.h",
+	],
+	copts = [
+		"-Wall",
+		"-Werror",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cm_mgr_legacy_v1",
+		"-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/inc",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+	],
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/memory/mediatek:mtk_dramc".format(kernel_version),
+		":mtk_cm_mgr_legacy_v1",
+		"//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mtk_disp_notify".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v2:sspm".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/cpufreq_v2/src:CPU_DVFS".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/soc/mediatek:mtk-dvfsrc".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
 	],
 )
 
