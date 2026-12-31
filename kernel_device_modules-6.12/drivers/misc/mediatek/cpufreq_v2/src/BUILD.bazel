@@ -1,0 +1,55 @@
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+ddk_headers(
+    name = "ddk_public_headers",
+    hdrs = glob(["**/*.h"]),
+)
+
+define_mgk_ddk_ko(
+    name = "CPU_DVFS",
+    srcs = [
+        "mtk_cpufreq_main.c",
+        "mtk_cpufreq_interface.c",
+        "mtk_cpufreq_api.c",
+        "mtk_cpufreq_debug.c",
+        "mtk_cpufreq_hybrid.c",
+    ],
+    conditional_srcs = {
+        "CONFIG_MTK_PLAT_POWER_6833": {
+            True: ["plat_k6833/mtk_cpufreq_platform.c"],
+        },
+    },
+    hdrs = glob(["**/*.h"]),
+    includes = [".", "plat_k6833"],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/mcupm/v2:mcupm".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/ppm_v3:mtk_ppm_v3".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v2:sspm".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/upower:Upower".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/leakage_table_v2:mediatek_static_power".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/src/plat_k6833",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/ppm_v3/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mcupm/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+    ],
+    local_defines = ["MET_USER_EVENT_SUPPORT"],
+    out = "CPU_DVFS.ko",
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/mcupm:mcupm_public_headers".format(kernel_version),
+    ],
+)
