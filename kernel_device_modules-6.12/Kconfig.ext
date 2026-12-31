@@ -150,6 +150,8 @@ source "$(KCONFIG_EXT_PREFIX)drivers/misc/hq_notifier/Kconfig"
 
 source "$(KCONFIG_EXT_PREFIX)drivers/misc/hq_kallsyms/Kconfig"
 
+source "$(KCONFIG_EXT_PREFIX)drivers/input/fingerprint/Kconfig"
+
 source "$(KCONFIG_EXT_PREFIX)/drivers/staging/binder_prio/Kconfig"
 
 source "$(KCONFIG_EXT_PREFIX)drivers/misc/mediatek/zram/Kconfig"

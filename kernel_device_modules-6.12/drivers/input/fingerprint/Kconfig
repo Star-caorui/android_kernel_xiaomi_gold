@@ -27,5 +27,8 @@ config FINGERPRINT_POWER_CTRL
 	  If unsure, say N.
 	  To compile this driver as a module, choose M here.
 
+source "$(KCONFIG_EXT_PREFIX)drivers/input/fingerprint/fpc/Kconfig"
+source "$(KCONFIG_EXT_PREFIX)drivers/input/fingerprint/goodix/Kconfig"
+
 endmenu
 
