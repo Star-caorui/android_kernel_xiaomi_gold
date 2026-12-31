@@ -1,0 +1,45 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+ddk_headers(
+    name = "ddk_public_headers",
+    includes = ["."],
+    hdrs = glob(["*.h"]),
+)
+
+define_mgk_ddk_ko(
+    name = "sspm",
+    srcs = [
+        "sspm_emi_mpu.c",
+        "sspm_helper.c",
+        "sspm_ipi_table.c",
+        "sspm_ipi_timeout_cb.c",
+        "sspm_logger_impl.c",
+        "sspm_plt.c",
+        "sspm_reservedmem.c",
+        "sspm_sysfs.c",
+        "sspm_timesync.c",
+    ],
+    hdrs = glob(["*.h"]),
+    includes = ["."],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/memory/mediatek:emi-mpu".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/soc/mediatek:mtk-mbox".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+    ],
+)

@@ -1,0 +1,57 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+ddk_headers(
+    name = "ddk_public_headers",
+    includes = ["."],
+    hdrs = glob(["*.h"]),
+)
+
+define_mgk_ddk_ko(
+    name = "cmdq-bdg-mailbox",
+    srcs = ["cmdq-bdg-mailbox.c"],
+    hdrs = ["cmdq-bdg.h"],
+    includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cmdq/mailbox:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/spi_slave_drv:ddk_public_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cmdq/mailbox:mtk-cmdq-drv-ext".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/mmp/src:mmprofile".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/spi_slave_drv:spi_slave".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cmdq",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mmp",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/spi_slave_drv",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "cmdq-bdg-test",
+    srcs = ["cmdq-bdg-test.c"],
+    hdrs = ["cmdq-bdg.h"],
+    includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cmdq/mailbox:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/spi_slave_drv:ddk_public_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        ":cmdq-bdg-mailbox",
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cmdq/mailbox:mtk-cmdq-drv-ext".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/spi_slave_drv:spi_slave".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cmdq",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mmp",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/spi_slave_drv",
+    ],
+)

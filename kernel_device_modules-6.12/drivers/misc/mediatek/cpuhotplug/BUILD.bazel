@@ -1,0 +1,39 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+define_mgk_ddk_ko(
+    name = "mtk_cpuhp",
+    srcs = [
+        "mtk_cpuhp_core.c",
+        "mtk_cpuhp_platform.c",
+    ],
+    conditional_srcs = {
+        "CONFIG_MTK_PPM_V3": {
+            True: ["mtk_cpuhp_ppm.c"],
+        },
+    },
+    hdrs = glob(["*.h"]),
+    includes = ["."],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/cpufreq_v2/src:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/ppm_v3:ddk_public_headers".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/ppm_v3/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/inc",
+    ],
+)
