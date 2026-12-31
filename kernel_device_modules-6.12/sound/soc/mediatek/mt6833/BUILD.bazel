@@ -1,0 +1,66 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6833-afe",
+    srcs = [
+        "mt6833-afe-pcm.c",
+        "mt6833-afe-clk.c",
+        "mt6833-afe-gpio.c",
+        "mt6833-dai-adda.c",
+        "mt6833-afe-control.c",
+        "mt6833-dai-i2s.c",
+        "mt6833-dai-hw-gain.c",
+        "mt6833-dai-src.c",
+        "mt6833-dai-pcm.c",
+        "mt6833-dai-hostless.c",
+        "mt6833-misc-control.c",
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:snd-soc-mtk-common".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/clk/mediatek:clk-mt6833-audiosys".format(kernel_version),
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:ddk_public_headers".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6833-mt6359p",
+    srcs = [
+        "mt6833-mt6359p.c",
+    ],
+    ko_deps = [
+        ":snd-soc-mt6833-afe",
+        "//kernel_device_modules-{}/sound/soc/codecs:snd-soc-mt6359".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs:mt6359p-accdet".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:mtk-sp-spk-amp".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs/sipa:snd-soc-sipa".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs/aw87559:snd-soc-aw87xx".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/hq_kallsyms:hq_kallsyms".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/xiaomi/miev:miev".format(kernel_version),
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs/sipa:ddk_public_headers".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
