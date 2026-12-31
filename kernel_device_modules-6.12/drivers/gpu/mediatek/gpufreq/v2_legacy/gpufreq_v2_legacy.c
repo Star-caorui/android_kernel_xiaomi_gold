@@ -1868,7 +1868,7 @@ static void gpufreq_init_external_callback(void)
 
 	/* register power throttling callback */
 #if IS_ENABLED(CONFIG_MTK_LOW_BATTERY_POWER_THROTTLING)
-	//register_low_battery_notify(&gpufreq_low_batt_callback, LOW_BATTERY_PRIO_GPU, NULL);
+	register_low_battery_notify(&gpufreq_low_batt_callback, LOW_BATTERY_PRIO_GPU, NULL);
 #endif /* CONFIG_MTK_LOW_BATTERY_POWER_THROTTLING */
 
 #if IS_ENABLED(CONFIG_MTK_BATTERY_PERCENT_THROTTLING)
@@ -1876,7 +1876,7 @@ static void gpufreq_init_external_callback(void)
 #endif /* CONFIG_MTK_BATTERY_PERCENT_THROTTLING */
 
 #if IS_ENABLED(CONFIG_MTK_BATTERY_OC_POWER_THROTTLING)
-	//register_battery_oc_notify(&gpufreq_batt_oc_callback, BATTERY_OC_PRIO_GPU, NULL);
+	register_battery_oc_notify(&gpufreq_batt_oc_callback, BATTERY_OC_PRIO_GPU, NULL);
 #endif /* CONFIG_MTK_BATTERY_OC_POWER_THROTTLING */
 }
 
