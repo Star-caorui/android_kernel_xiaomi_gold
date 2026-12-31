@@ -241,6 +241,7 @@ define_mgk_ddk_ko(
     copts = [
         "-Wall",
         "-Werror",
+        "-I$(DEVICE_MODULES_PATH)/include/linux/soc/mediatek",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat/$(MTK_PLATFORM)/include",
@@ -266,6 +267,7 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_header".format(kernel_version),
     ],
     ko_deps = [
+        "//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/btif:btif_drv".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/connectivity:connadp".format(kernel_version),
@@ -273,5 +275,7 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_md_all".format(kernel_version),
         "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mtk_disp_notify".format(kernel_version),
     ] + (["//kernel_device_modules-{}/drivers/memory/mediatek:emimpu".format(kernel_version),]
-         if "entry_level" in DEFCONFIG_OVERLAYS or "mt6768_overlay.config" in DEFCONFIG_OVERLAYS else []),
+         if "entry_level" in DEFCONFIG_OVERLAYS or "mt6768_overlay.config" in DEFCONFIG_OVERLAYS else [])
+      + (["//kernel_device_modules-{}/drivers/memory/mediatek:emi-mpu".format(kernel_version),]
+         if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS or "gold.config" in DEFCONFIG_OVERLAYS else []),
 )
