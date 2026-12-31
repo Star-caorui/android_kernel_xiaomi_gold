@@ -29,8 +29,8 @@ define_mgk_ddk_ko(
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
     ],
     local_defines = [
-        "FW_LOG_DEFAULT_ON=0",
-        "BUILD_QA_DBG=0",
+        "FW_LOG_DEFAULT_ON=1",
+        "BUILD_QA_DBG=1",
 	"WMT_IDC_SUPPORT=1",
 	"MTK_WCN_WMT_STP_EXP_SYMBOL_ABSTRACT",
 	"CREATE_NODE_DYNAMIC=1",
