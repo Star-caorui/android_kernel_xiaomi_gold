@@ -14,14 +14,11 @@
 #include <linux/proc_fs.h>
 #include <linux/spinlock.h>
 #include <linux/timer.h>
-#include <linux/of_gpio.h>
 #include "mtk_battery_oc_throttling.h"
 #include "mtk_low_battery_throttling.h"
 #include "mtk_bp_thl.h"
 #include "mtk_peak_power_budget_mbrain.h"
-#include "pmic_lbat_service.h"
 #include <linux/soc/mediatek/mtk_tinysys_ipi.h>
-#include <mcupm_ipi_id.h>
 #if !IS_ENABLED(CONFIG_MTK_GPU_LEGACY)
 #include <include/gpueb_ipi.h>
 #endif
@@ -31,13 +28,6 @@
 #include "mtk_cg_peak_power_throttling_table.h"
 #include "mtk_cg_peak_power_throttling_core.h"
 #include "mtk_peak_power_budget_cgppt.h"
-
-#if IS_ENABLED(CONFIG_MTK_TINYSYS_SCMI)
-#include <linux/scmi_protocol.h>
-#include <tinysys-scmi.h>
-#endif
-#include "mtk_peak_power_budget.h"
-#include <gpufreq_v2.h>
 
 #define STR_SIZE 1024
 #define MAX_VALUE 0x7FFF
@@ -51,22 +41,15 @@
 #define PPB_IPI_DATA_LEN (sizeof(struct ppb_ipi_data) / sizeof(int))
 #define MBRAIN_NOTIFY_BUDGET_THD    50000
 #define PPB_LOG_DURATION msecs_to_jiffies(20000)
-#define PPB3_LOG_DURATION msecs_to_jiffies(10000)
 #define HPT_INIT_SETTING    7
 #define DEFAULT_COMBO0_UISOC MAX_VALUE
-
 
 static bool mt_ppb_debug;
 static spinlock_t ppb_lock;
 void __iomem *ppb_sram_base;
-void __iomem *ppb3_dbg_base;
 void __iomem *hpt_ctrl_base;
-void __iomem *hpt_status_base;
 void __iomem *gpu_dbg_base;
 void __iomem *cpu_dbg_base;
-void __iomem *spbm_csram_base;
-void __iomem *spbm_cputcm_base;
-
 struct fg_cus_data fg_data;
 struct power_budget_t pb;
 static struct notifier_block ppb_nb;
@@ -74,10 +57,8 @@ static struct notifier_block ppb_nb;
 static int channel_id;
 static unsigned int ack_data;
 #endif
-static unsigned int bcpu_hpt_freq, mcpu_hpt_freq, lcpu_hpt_freq, dcpu_hpt_freq, gpu_hpt_freq, apu_hpt_freq;
 struct xpu_dbg_t last_mbrain_xpu_dbg, last_klog_xpu_dbg;
 static ppb_mbrain_func cb_func;
-static ppb_mbrain_func cb_func_hpt;
 static struct timer_list ppb_dbg_timer;
 struct ppb_cgppt_dbg_operation *cgppt_dbg_ops;
 
@@ -121,781 +102,6 @@ struct ppb ppb_manual = {
 	.cg_budget_cnt = 0,
 };
 
-#if IS_ENABLED(CONFIG_MTK_TINYSYS_SCMI)
-static int scmi_spbm_id;
-static struct scmi_tinysys_info_st *_tinfo;
-static DEFINE_MUTEX(spbm_scmi_mutex);
-static int spbm_sspm_ready;
-int spbm_ipi_ackdata;
-struct spbm_scmi_state_t spbm_scmi_state;
-
-#endif
-
-static int spbm_scmi_to_sspm_command(unsigned int cmd, unsigned int p1, unsigned int p2,
-			unsigned int p3, unsigned int p4)
-{
-#if IS_ENABLED(CONFIG_MTK_TINYSYS_SCMI)
-	int ret = 0, ackdata = 0;
-	struct scmi_tinysys_status rvalue = {0};
-
-	mutex_lock(&spbm_scmi_mutex);
-
-	if (cmd >= NR_SPBM_SCMI) {
-		pr_info("spbm ipi cmd get error %d\n",
-			cmd);
-		goto error;
-	}
-
-	if (spbm_sspm_ready != 1) {
-		pr_info("spbm ipi not ready, skip cmd=%d\n", cmd);
-		goto error;
-	}
-
-	switch (p4) {
-	case SPBM_SCMI_SET:
-		ret = scmi_tinysys_common_set(_tinfo->ph, scmi_spbm_id,
-			cmd, p1, p2, p3, p4);
-		if (ret) {
-			pr_info("spbm ipi cmd %d send fail ret %d\n",
-			cmd, ret);
-			goto error;
-		}
-		pr_info("spbm send ipi to sspm cmd %d success\n", cmd);
-		ackdata = rvalue.r1;
-		break;
-	case SPBM_SCMI_GET:
-		break;
-	}
-	mutex_unlock(&spbm_scmi_mutex);
-	return ackdata;
-error:
-	mutex_unlock(&spbm_scmi_mutex);
-#endif
-	return -1;
-}
-static void spbm_scmi_init(void)
-{
-#if IS_ENABLED(CONFIG_MTK_TINYSYS_SCMI)
-	unsigned int ret;
-
-	_tinfo = get_scmi_tinysys_info();
-	if (!_tinfo) {
-		pr_info("spbm get scmi info fail\n");
-		return;
-	}
-
-	ret = of_property_read_u32(_tinfo->sdev->dev.of_node, "scmi-spbm",
-			&scmi_spbm_id);
-	if (ret) {
-		pr_info("get scmi-spbm fail, ret %d\n", ret);
-		spbm_sspm_ready = -2;
-		return;
-	}
-
-	spbm_sspm_ready = 1;
-	pr_info("%s ready!\n", __func__);
-#endif
-}
-
-static int spbm_intf_read_csram_s32(int offset)
-{
-	void __iomem *addr = spbm_csram_base + offset;
-
-	if (!spbm_csram_base) {
-		pr_info("spbm_csram_base error %p\n", spbm_csram_base);
-		return 0;
-	}
-
-	return sign_extend32(readl(addr), 31);
-}
-
-static int spbm_intf_read_cputcm_s32(int offset)
-{
-	void __iomem *addr_cputcm = spbm_cputcm_base + offset;
-	if (!spbm_cputcm_base) {
-		pr_info("spbm_cputcm_base error %p\n", spbm_cputcm_base);
-		return 0;
-	}
-	return sign_extend32(readl(addr_cputcm), 31);
-}
-
-static ssize_t spbm_cpu_info_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len,
-		"%u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u\n",
-		spbm_intf_read_cputcm_s32(SPBM_CPU_BCORE_TGT_PWR_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_MCORE_TGT_PWR_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_LCORE_TGT_PWR_TCM_OFFSET),
-
-		spbm_intf_read_cputcm_s32(SPBM_CPU_BCORE_AVG_PWR_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_MCORE_AVG_PWR_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_LCORE_AVG_PWR_TCM_OFFSET),
-
-		spbm_intf_read_cputcm_s32(SPBM_CPU_BCORE_DB_I_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_MCORE_DB_I_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_LCORE_DB_I_TCM_OFFSET),
-
-		spbm_intf_read_cputcm_s32(SPBM_CPU_BCORE_DB_C_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_MCORE_DB_C_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_LCORE_DB_C_TCM_OFFSET),
-
-		spbm_intf_read_cputcm_s32(SPBM_CPU_BCORE_DB_TSO_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_MCORE_DB_TSO_TCM_OFFSET),
-		spbm_intf_read_cputcm_s32(SPBM_CPU_LCORE_DB_TSO_TCM_OFFSET));
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-
-
-static ssize_t spbm_gpu_info_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len, "%u, %u, %u, %u\n",
-		spbm_intf_read_csram_s32(SPBM_GPU_FREQ_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_AVG_CURRENT_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_TARGET_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_THROTTLED_OFFSET));
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-
-static ssize_t spbm_npu_info_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len, "%u, %u, %u, %u\n",
-		spbm_intf_read_csram_s32(SPBM_NPU_FREQ_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_AVG_CURRENT_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_TARGET_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_THROTTLED_OFFSET));
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_current_reporting_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len,
-		"%u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u, %u\n",
-		spbm_intf_read_csram_s32(SPBM_BCPU_V_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_BCPU_I_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_BCPU_W_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_MCPU_V_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_MCPU_I_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_MCPU_W_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_LCPU_V_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_LCPU_I_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_LCPU_W_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_V_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_I_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_W_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_V_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_I_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_W_OFFSET)
-		);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_xpu_power_limit_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len,
-		"%u, %u, %u, %u, %u, %u, %u\n",
-		spbm_intf_read_csram_s32(SPBM_BAT_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_UVLO_TRIGGER_TIMES_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_BCPU_PWR_LIMIT_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_MCPU_PWR_LIMIT_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_LCPU_PWR_LIMIT_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_PWR_LIMIT_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_PWR_LIMIT_OFFSET));
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_xpu_request_power_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len, "%u, %u, %u, %u, %u\n",
-		spbm_intf_read_csram_s32(SPBM_BCPU_REQUEST_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_MCPU_REQUEST_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_LCPU_REQUEST_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_GPU_REQUEST_PWR_OFFSET),
-		spbm_intf_read_csram_s32(SPBM_NPU_REQUEST_PWR_OFFSET));
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_debug_state_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len += snprintf(buf + len, PAGE_SIZE - len, "%u\n",
-		spbm_scmi_state.debug);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_debug_state_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int debug_state;
-
-	if (sscanf(buf, "%11s %u", cmd, &debug_state) == 2) {
-		if (strncmp(cmd, "spbm_debug", 10) == 0) {
-			spbm_scmi_state.debug = debug_state;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_DEBUG,
-				spbm_scmi_state.debug, 0 , 0,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-static ssize_t spbm_send_pwr_to_xpu_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "send_pwr_to_xpu: %d\n",
-		spbm_scmi_state.send_pwr_to_xpu);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_send_pwr_to_xpu_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-
-	if (strncmp(buf, "send_pwr_to_xpu", 15) == 0) {
-		spbm_scmi_state.send_pwr_to_xpu = 1; // Enable the function
-		pr_info("send_pwr_to_xpu %d\n", spbm_scmi_state.send_pwr_to_xpu);
-
-		// Send command to the subsystem to set the state
-		spbm_scmi_to_sspm_command(SPBM_SCMI_ENABLE_SEND_PWR,
-		spbm_scmi_state.send_pwr_to_xpu, 0, 0, SPBM_SCMI_SET);
-	} else if (strncmp(buf, "stop_send_pwr_to_xpu", 20) == 0) {
-		spbm_scmi_state.send_pwr_to_xpu = 0; // Disable the function
-		pr_info("send_pwr_to_xpu %d\n", spbm_scmi_state.send_pwr_to_xpu);
-
-		// Send command to the subsystem to set the state
-		spbm_scmi_to_sspm_command(SPBM_SCMI_ENABLE_SEND_PWR,
-		spbm_scmi_state.send_pwr_to_xpu, 0, 0, SPBM_SCMI_SET);
-	} else {// If the input does not match expected commands, return an error
-		pr_info("[spbm]%s invalid input\n", __func__);
-		return -EINVAL; // Invalid input
-	}
-
-
-	return count;
-}
-
-
-static ssize_t spbm_spbm_enable_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "spbm_on: %d\n",
-		spbm_scmi_state.enabled);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_spbm_enable_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-
-	if (strncmp(buf, "spbm_enable", 11) == 0) {
-		spbm_scmi_state.enabled = 1; // Enable the function
-		pr_info("spbm_enabled %d\n", spbm_scmi_state.enabled);
-	} else if (strncmp(buf, "spbm_disable", 12) == 0) {
-		spbm_scmi_state.enabled = 0; // Disable the function
-		pr_info("spbm_enabled %d\n", spbm_scmi_state.enabled);
-	} else if (strncmp(buf, "spbm_freerun", 12) == 0) {
-		spbm_scmi_state.enabled = 2; // free run SPBM
-		pr_info("spbm_freerun %d\n", spbm_scmi_state.enabled);
-	} else {// If the input does not match expected commands, return an error
-		pr_info("[spbm]%s invalid input\n", __func__);
-		return -EINVAL; // Invalid input
-	}
-
-	// Send command to the subsystem to set the state
-	spbm_scmi_to_sspm_command(SPBM_SCMI_SPBM_ENABLE,
-		spbm_scmi_state.enabled, 0, 0, SPBM_SCMI_SET);
-
-	return count;
-}
-
-static ssize_t spbm_fake_cpu_pwr_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "fake bcpu: %d, mcpu: %d, lcpu: %d\n",
-		spbm_scmi_state.fake_bcpu_tgt_pwr,
-		spbm_scmi_state.fake_mcpu_tgt_pwr,
-		spbm_scmi_state.fake_lcpu_tgt_pwr);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_fake_cpu_pwr_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int fake_bcpu, fake_mcpu, fake_lcpu;
-
-	if (sscanf(buf, "%14s %u %u %u", cmd, &fake_bcpu, &fake_mcpu, &fake_lcpu) == 4) {
-		if (strncmp(cmd, "spbm_fake_cpu", 13) == 0) {
-			spbm_scmi_state.fake_bcpu_tgt_pwr = fake_bcpu;
-			spbm_scmi_state.fake_mcpu_tgt_pwr = fake_mcpu;
-			spbm_scmi_state.fake_lcpu_tgt_pwr = fake_lcpu;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_FAKE_CPU_PWR_LIMIT,
-				fake_bcpu, fake_mcpu , fake_lcpu,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	if (sscanf(buf, "%18s", cmd) == 1) {
-		if (strncmp(cmd, "spbm_not_fake_cpu", 17) == 0) {
-			spbm_scmi_state.fake_bcpu_tgt_pwr = 0xffffffff;
-			spbm_scmi_state.fake_mcpu_tgt_pwr = 0xffffffff;
-			spbm_scmi_state.fake_lcpu_tgt_pwr = 0xffffffff;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_FAKE_CPU_PWR_LIMIT,
-				spbm_scmi_state.fake_bcpu_tgt_pwr,
-				spbm_scmi_state.fake_mcpu_tgt_pwr,
-				spbm_scmi_state.fake_lcpu_tgt_pwr,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-static ssize_t spbm_fake_gpu_pwr_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "fake gpu(%d): target pwr: %d, average pwr: %d\n",
-		spbm_scmi_state.fake_gpu,
-		spbm_scmi_state.fake_gpu_tgt_pwr,
-		spbm_scmi_state.fake_gpu_avg_pwr);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_fake_gpu_pwr_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int fake_gpu, fake_gpu_tgt, fake_gpu_avg;
-
-	if (sscanf(buf, "%14s %u %u %u", cmd, &fake_gpu, &fake_gpu_tgt, &fake_gpu_avg) == 4) {
-		if (strncmp(cmd, "spbm_fake_gpu", 13) == 0) {
-			spbm_scmi_state.fake_gpu = fake_gpu;
-			spbm_scmi_state.fake_gpu_tgt_pwr = fake_gpu_tgt;
-			spbm_scmi_state.fake_gpu_avg_pwr = fake_gpu_avg;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_FAKE_GPU_PWR_LIMIT,
-				spbm_scmi_state.fake_gpu,
-				spbm_scmi_state.fake_gpu_tgt_pwr,
-				spbm_scmi_state.fake_gpu_avg_pwr,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	if (sscanf(buf, "%18s %u", cmd, &fake_gpu) == 2) {
-		if (strncmp(cmd, "spbm_not_fake_gpu", 17) == 0) {
-			spbm_scmi_state.fake_gpu = fake_gpu;
-			spbm_scmi_state.fake_gpu_tgt_pwr = 0xffffffff;
-			spbm_scmi_state.fake_gpu_avg_pwr = 0xffffffff;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_FAKE_GPU_PWR_LIMIT,
-				fake_gpu, fake_gpu_tgt, fake_gpu_avg,
-				SPBM_SCMI_SET);
-
-			return count;
-
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-
-static ssize_t spbm_fake_npu_pwr_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "fake npu(%d): target pwr: %d, average pwr: %d\n",
-		spbm_scmi_state.fake_npu,
-		spbm_scmi_state.fake_npu_tgt_pwr,
-		spbm_scmi_state.fake_npu_avg_pwr);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_fake_npu_pwr_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int fake_npu, fake_npu_tgt, fake_npu_avg;
-
-
-	if (sscanf(buf, "%14s %u %u %u", cmd, &fake_npu, &fake_npu_tgt,
-		&fake_npu_avg) == 4) {
-		if (strncmp(cmd, "spbm_fake_npu", 13) == 0) {
-			spbm_scmi_state.fake_npu = fake_npu;
-			spbm_scmi_state.fake_npu_tgt_pwr = fake_npu_tgt;
-			spbm_scmi_state.fake_npu_avg_pwr = fake_npu_avg;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_FAKE_NPU_PWR_LIMIT,
-				spbm_scmi_state.fake_npu,
-				spbm_scmi_state.fake_npu_tgt_pwr,
-				spbm_scmi_state.fake_npu_avg_pwr,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	if (sscanf(buf, "%18s %u", cmd, &fake_npu) == 2) {
-		if (strncmp(cmd, "spbm_not_fake_npu", 17) == 0) {
-			spbm_scmi_state.fake_npu = fake_npu;
-			spbm_scmi_state.fake_npu_tgt_pwr = 0xffffffff;
-			spbm_scmi_state.fake_npu_avg_pwr = 0xffffffff;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_FAKE_NPU_PWR_LIMIT,
-				fake_npu, fake_npu_tgt, fake_npu_avg,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-static ssize_t spbm_sf_gpu_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "sf scaling factor gpu(%d)\n",
-		spbm_scmi_state.sf_gpu);
-
-	if (len < 0) {
-		pr_info("Error writing to buffer\n");
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("Buffer size is too small, truncated output\n");
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_sf_gpu_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int sf_gpu;
-
-	if (sscanf(buf, "%12s %u", cmd, &sf_gpu) == 2) {
-		if (strncmp(cmd, "spbm_sf_gpu", 11) == 0) {
-			spbm_scmi_state.sf_gpu = sf_gpu;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_SCALING_FACTOR_GPU,
-				spbm_scmi_state.sf_gpu, 0, 0,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-static ssize_t spbm_sf_npu_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-
-	len = snprintf(buf, PAGE_SIZE, "sf scaling factor npu(%d)\n",
-		spbm_scmi_state.sf_npu);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_sf_npu_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int sf_npu;
-
-	if (sscanf(buf, "%12s %u", cmd, &sf_npu) == 2) {
-		if (strncmp(cmd, "spbm_sf_npu", 11) == 0) {
-			spbm_scmi_state.sf_npu = sf_npu;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_SCALING_FACTOR_NPU,
-				spbm_scmi_state.sf_npu, 0, 0,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-
-static ssize_t spbm_sf_cpu_show(struct kobject *kobj,
-	struct kobj_attribute *attr, char *buf)
-{
-	int len = 0;
-
-	len = snprintf(buf, PAGE_SIZE,
-		"sf scaling factor bcpu(%d) mcpu(%d) lcpu(%d)\n",
-		spbm_scmi_state.sf_bcpu,
-		spbm_scmi_state.sf_mcpu,
-		spbm_scmi_state.sf_lcpu);
-
-	if (len < 0) {
-		pr_info("[spbm]%s Error writing to buffer\n", __func__);
-		return len; // Return error code
-	} else if (len >= PAGE_SIZE) {
-		pr_info("[spbm]%s Buffer size is too small, truncated output\n", __func__);
-		len = PAGE_SIZE - 1; // Ensure len does not exceed PAGE_SIZE
-	}
-
-	return len;
-}
-
-static ssize_t spbm_sf_cpu_store(struct kobject *kobj,
-	struct kobj_attribute *attr, const char *buf, size_t count)
-{
-	char cmd[20];
-	unsigned int sf_bcpu, sf_mcpu, sf_lcpu;
-
-	if (sscanf(buf, "%12s %u %u %u", cmd, &sf_bcpu, &sf_mcpu, &sf_lcpu) == 4) {
-		if (strncmp(cmd, "spbm_sf_cpu", 11) == 0) {
-			spbm_scmi_state.sf_bcpu = sf_bcpu;
-			spbm_scmi_state.sf_mcpu = sf_mcpu;
-			spbm_scmi_state.sf_lcpu = sf_lcpu;
-
-			spbm_scmi_to_sspm_command(SPBM_SCMI_SCALING_FACTOR_CPU,
-			spbm_scmi_state.sf_bcpu,
-			spbm_scmi_state.sf_mcpu,
-			spbm_scmi_state.sf_lcpu,
-				SPBM_SCMI_SET);
-
-			return count;
-		}
-	}
-
-	pr_info("[spbm]%s invalid input\n", __func__);
-
-	return -EINVAL;
-}
-
-
-static struct kobj_attribute spbm_cpu_info_attr = __ATTR_RO(spbm_cpu_info);
-static struct kobj_attribute spbm_gpu_info_attr = __ATTR_RO(spbm_gpu_info);
-static struct kobj_attribute spbm_npu_info_attr = __ATTR_RO(spbm_npu_info);
-
-static struct kobj_attribute spbm_current_reporting_attr = __ATTR_RO(spbm_current_reporting);
-static struct kobj_attribute spbm_xpu_power_limit_attr = __ATTR_RO(spbm_xpu_power_limit);
-static struct kobj_attribute spbm_xpu_request_power_attr = __ATTR_RO(spbm_xpu_request_power);
-
-static struct kobj_attribute spbm_spbm_enable_attr = __ATTR_RW(spbm_spbm_enable);
-static struct kobj_attribute spbm_send_pwr_to_xpu_attr = __ATTR_RW(spbm_send_pwr_to_xpu);
-static struct kobj_attribute spbm_debug_state_attr = __ATTR_RW(spbm_debug_state);
-static struct kobj_attribute spbm_fake_cpu_pwr_attr = __ATTR_RW(spbm_fake_cpu_pwr);
-static struct kobj_attribute spbm_fake_gpu_pwr_attr = __ATTR_RW(spbm_fake_gpu_pwr);
-static struct kobj_attribute spbm_fake_npu_pwr_attr = __ATTR_RW(spbm_fake_npu_pwr);
-static struct kobj_attribute spbm_sf_cpu_attr = __ATTR_RW(spbm_sf_cpu);
-static struct kobj_attribute spbm_sf_gpu_attr = __ATTR_RW(spbm_sf_gpu);
-static struct kobj_attribute spbm_sf_npu_attr = __ATTR_RW(spbm_sf_npu);
-
-static struct attribute *spbm_attrs[] = {
-	&spbm_cpu_info_attr.attr,
-	&spbm_gpu_info_attr.attr,
-	&spbm_npu_info_attr.attr,
-	&spbm_current_reporting_attr.attr,
-	&spbm_xpu_power_limit_attr.attr,
-	&spbm_xpu_request_power_attr.attr,
-	&spbm_spbm_enable_attr.attr,
-	&spbm_send_pwr_to_xpu_attr.attr,
-	&spbm_debug_state_attr.attr,
-	&spbm_fake_cpu_pwr_attr.attr,
-	&spbm_fake_gpu_pwr_attr.attr,
-	&spbm_fake_npu_pwr_attr.attr,
-	&spbm_sf_cpu_attr.attr,
-	&spbm_sf_gpu_attr.attr,
-	&spbm_sf_npu_attr.attr,
-	NULL
-};
-
-static struct attribute_group spbm_attr_group = {
-	.name	= "spbm",
-	.attrs	= spbm_attrs,
-};
-
-
 int ppb_set_wifi_pwr_addr(unsigned int val)
 {
 	if (!ppb_sram_base) {
@@ -909,27 +115,19 @@ int ppb_set_wifi_pwr_addr(unsigned int val)
 }
 EXPORT_SYMBOL(ppb_set_wifi_pwr_addr);
 
-int ppb_set_wifi_pwr_addr_by_dts(void)
+int ppb_set_wifi_pwr_addr_impl(const char *node_name, const char *addr_name)
 {
 	struct device_node *wifi_node = NULL;
 	unsigned long long wlan_emi_pa = 0;
 	unsigned int wlan_ppb_offset = 0;
 	int ret;
 
-	if (!ppb_sram_base) {
-		pr_info("%s: ppb_sram_base error %p\n", __func__, ppb_sram_base);
+	wifi_node = of_find_compatible_node(NULL, NULL, node_name);
+	if (!wifi_node)
 		return -1;
-	}
 
-	wifi_node = of_find_compatible_node(NULL, NULL, "mediatek,wifi");
-	if (!wifi_node) {
-		pr_info("%s: get from dts, emi for ppb error\n", __func__);
-		return -1;
-	}
-
-	ret = of_property_read_u64(wifi_node, "conninfra-emi-addr", &wlan_emi_pa);
+	ret = of_property_read_u64(wifi_node, addr_name, &wlan_emi_pa);
 	if (ret || wlan_emi_pa == 0) {
-		pr_info("%s: ret %d, wlan_emi_pa 0x%llx\n", __func__, ret, wlan_emi_pa);
 		of_node_put(wifi_node);
 		return -1;
 	}
@@ -937,11 +135,27 @@ int ppb_set_wifi_pwr_addr_by_dts(void)
 	ret = of_property_read_u32(wifi_node, "ppb-emi-offset", &wlan_ppb_offset);
 	of_node_put(wifi_node);
 	if (ret || wlan_ppb_offset == 0) {
-		pr_info("%s: ret %d, wlan_ppb_offset 0x%x\n", __func__, ret, wlan_ppb_offset);
+		pr_info("%s, %s, %s: ret %d, offset 0x%x\n", __func__, node_name, addr_name, ret, wlan_ppb_offset);
 		return -1;
 	}
 
 	ppb_set_wifi_pwr_addr((unsigned int)(0xFFFFFFFF & wlan_emi_pa) + wlan_ppb_offset);
+
+	return 0;
+}
+
+int ppb_set_wifi_pwr_addr_by_dts(void)
+{
+	if (!ppb_sram_base) {
+		pr_info("%s: ppb_sram_base error %p\n", __func__, ppb_sram_base);
+		return -1;
+	}
+
+	if (!ppb_set_wifi_pwr_addr_impl("mediatek,wifi", "conninfra-emi-addr"))
+		return 0;
+
+	if (!ppb_set_wifi_pwr_addr_impl("mediatek,mt6899-consys", "emi-addr"))
+		return 0;
 
 	return 0;
 }
@@ -978,16 +192,6 @@ static int dbg_read(void __iomem *reg_base, int offset)
 	return readl(reg_base + offset * 4);
 }
 
-static void __used dbg_write(void __iomem *reg_base, int offset, unsigned int val)
-{
-	if (!reg_base) {
-		pr_info("reg_base error %p\n", reg_base);
-		return;
-	}
-
-	writel(val, (void __iomem *)(reg_base + offset * 4));
-}
-
 static int __used hpt_ctrl_read(int offset)
 {
 	void __iomem *addr = hpt_ctrl_base + offset * 4;
@@ -1008,18 +212,6 @@ static void __used hpt_ctrl_write(unsigned int val, int offset)
 	}
 
 	writel(val, (void __iomem *)(hpt_ctrl_base + offset * 4));
-}
-
-static int __used hpt_status_read(int offset)
-{
-	void __iomem *addr = hpt_status_base + offset * 4;
-
-	if (!hpt_status_base) {
-		pr_info("hpt_status_base error %p\n", hpt_status_base);
-		return 0;
-	}
-
-	return readl(addr);
 }
 
 static void ppb_allocate_budget_manager(void)
@@ -1093,158 +285,6 @@ static int __used get_xpu_debug_info(struct xpu_dbg_t *data)
 	data->gpu_th_t = val;
 
 	return 0;
-}
-
-static int __used get_ppb3_debug_info(struct ppb3_dbg_t *data)
-{
-	unsigned int i;
-	unsigned long long duration_unit = 3846; /* 38.46 ns */
-	unsigned int  duration_us_factor = 100000;
-	if (!data)
-		return -EINVAL;
-
-	for (i = 0; i < TOTAL_PWR_INTERVALS; i++) {
-		data->lcpu_pwr[i]  = dbg_read((ppb3_dbg_base + SPBM_LCPU_PWR_LIMIT_TIMES_OFFSET), i);
-		data->mcpu_pwr[i]  = dbg_read((ppb3_dbg_base + SPBM_MCPU_PWR_LIMIT_TIMES_OFFSET), i);
-		data->bcpu_pwr[i]  = dbg_read((ppb3_dbg_base + SPBM_BCPU_PWR_LIMIT_TIMES_OFFSET), i);
-		data->gpu_pwr[i]   = dbg_read((ppb3_dbg_base + SPBM_GPU_PWR_LIMIT_TIMES_OFFSET) , i);
-		data->npu_pwr[i]   = dbg_read((ppb3_dbg_base + SPBM_NPU_PWR_LIMIT_TIMES_OFFSET) , i);
-	}
-	data->cgn_sf[0] = dbg_read(spbm_csram_base + SPBM_KERNEL_B_SF_OFFSET, 0);
-	data->cgn_sf[1] = dbg_read(spbm_csram_base + SPBM_KERNEL_M_SF_OFFSET, 0);
-	data->cgn_sf[2] = dbg_read(spbm_csram_base + SPBM_KERNEL_L_SF_OFFSET, 0);
-	data->cgn_sf[3] = dbg_read(spbm_csram_base + SPBM_KERNEL_G_SF_OFFSET, 0);
-	data->cgn_sf[4] = dbg_read(spbm_csram_base + SPBM_KERNEL_N_SF_OFFSET, 0);
-
-	data->bat_pwr = dbg_read(spbm_csram_base + SPBM_BAT_PWR_OFFSET, 0);
-	data->pre_uv = dbg_read(spbm_csram_base + SPBM_UVLO_TRIGGER_TIMES_OFFSET, 0);
-	data->oc_count = dbg_read(spbm_csram_base + SPBM_OC_COUNT_OFFSET, 0);
-	data->oc_duration = dbg_read(spbm_csram_base + SPBM_OC_DURATION_OFFSET, 0);
-	data->oc_duration_us = ((unsigned long long)(data->oc_duration) * (duration_unit)) / (duration_us_factor);
-	return 0;
-}
-
-
-static void __used ppb3_print_dbg_log(struct timer_list *timer)
-{
-	struct ppb3_dbg_t ppb3_dbg_data;
-	int offset, ret;
-	char str[STR_SIZE];
-	int i;
-	static int prev_oc_count;
-
-	if (ppb_ctrl.ppb_drv_done) {
-
-		memset(&ppb3_dbg_data, 0, sizeof(ppb3_dbg_data));
-
-		get_ppb3_debug_info(&ppb3_dbg_data);
-
-		offset = 0;
-		ret = snprintf(str + offset, STR_SIZE - offset, "PPB3 L:(");
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-		for (i = 0; i < TOTAL_PWR_INTERVALS; i++) {
-			ret = snprintf(str + offset, STR_SIZE - offset, "%d ", ppb3_dbg_data.lcpu_pwr[i]);
-			if (ret < 0)
-				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-			else
-				offset = offset + ret;
-		}
-
-		ret = snprintf(str + offset, STR_SIZE - offset, ") M:(");
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-		for (i = 0; i < TOTAL_PWR_INTERVALS; i++) {
-			ret = snprintf(str + offset, STR_SIZE - offset, "%d ", ppb3_dbg_data.mcpu_pwr[i]);
-			if (ret < 0)
-				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-			else
-				offset = offset + ret;
-		}
-
-		ret = snprintf(str + offset, STR_SIZE - offset, ") B:(");
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-		for (i = 0; i < TOTAL_PWR_INTERVALS; i++) {
-			ret = snprintf(str + offset, STR_SIZE - offset, "%d ", ppb3_dbg_data.bcpu_pwr[i]);
-			if (ret < 0)
-				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-			else
-				offset = offset + ret;
-		}
-
-		ret = snprintf(str + offset, STR_SIZE - offset, ") G:(");
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-		for (i = 0; i < TOTAL_PWR_INTERVALS; i++) {
-			ret = snprintf(str + offset, STR_SIZE - offset, "%d ", ppb3_dbg_data.gpu_pwr[i]);
-			if (ret < 0)
-				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-			else
-				offset = offset + ret;
-		}
-
-		ret = snprintf(str + offset, STR_SIZE - offset, ") N:(");
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-		for (i = 0; i < TOTAL_PWR_INTERVALS; i++) {
-			ret = snprintf(str + offset, STR_SIZE - offset, "%d ",
-				ppb3_dbg_data.npu_pwr[i]);
-			if (ret < 0)
-				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-			else
-				offset = offset + ret;
-		}
-
-		ret = snprintf(str + offset, STR_SIZE - offset, ") SF:(");
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-		for (i = 0; i < SF_NUM; i++) {
-			ret = snprintf(str + offset, STR_SIZE - offset, "%d ", ppb3_dbg_data.cgn_sf[i]);
-			if (ret < 0)
-				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-			else
-				offset = offset + ret;
-		}
-
-		ret = snprintf(str + offset, STR_SIZE - offset,
-		") bat[soc:%d t:%d] bdt[pwr:%d noer:%d][spbm pwr:%d pre_uv:%d oc:%d dur:%d(%d)]",
-			pb.soc, pb.temp, pb.sys_power,pb.sys_power_noerr,
-			ppb3_dbg_data.bat_pwr, ppb3_dbg_data.pre_uv, ppb3_dbg_data.oc_count,
-			ppb3_dbg_data.oc_duration, ppb3_dbg_data.oc_duration_us);
-		if (ret < 0)
-			pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-		else
-			offset = offset + ret;
-
-
-		pr_info_ratelimited("%s\n", str);
-
-		mod_timer(&ppb_dbg_timer, jiffies + PPB3_LOG_DURATION);
-
-		if ((ppb3_dbg_data.oc_count != prev_oc_count) && (cb_func_hpt != NULL))
-			cb_func_hpt();
-
-		prev_oc_count = ppb3_dbg_data.oc_count;
-	}
 }
 
 static void __used ppb_print_dbg_log(struct timer_list *timer)
@@ -1385,14 +425,6 @@ static bool __used ppb_func_enable_check(void)
 
 	return true;
 }
-
-static unsigned int __used check_ppb_version(void)
-{
-	pr_info("[%s] [%d]\n", __func__, pb.version);
-
-	return pb.version;
-}
-
 
 static bool __used ppb_update_table_info(enum ppb_kicker kicker, struct ppb *req_ppb)
 {
@@ -1886,10 +918,7 @@ static void bat_handler(struct work_struct *work)
 		|| aging_stage != last_aging_stage) {
 		if (timer_pending(&ppb_dbg_timer)) {
 			del_timer_sync(&ppb_dbg_timer);
-			if (pb.version == 2)
-				ppb_print_dbg_log(NULL);
-			if (pb.version == 3)
-				ppb3_print_dbg_log(NULL);
+			ppb_print_dbg_log(NULL);
 		}
 
 		volt = soc_to_ocv(soc * 100, 0, pb.soc_err);
@@ -1927,8 +956,7 @@ static void bat_handler(struct work_struct *work)
 		pb.aging_cur_stage = aging_stage;
 		kicker_ppb_request_power(KR_BUDGET, pb.sys_power);
 #if !IS_ENABLED(CONFIG_MTK_GPU_LEGACY)
-		if (pb.version == 2)
-			notify_gpueb();
+		notify_gpueb();
 #endif
 		pr_info("%s: update vsys-er[p,v]=%d,%d vsys[p,v]=%d,%d SOC[soc,ui,s]=%d,%d,%d R[C,A,dc,ac]=%d,%d,%d,%d T[t,s]=%d,%d A[c,s]=%d,%d\n",
 			__func__, pb.sys_power, pb.ocv, pb.sys_power_noerr,
@@ -1937,11 +965,6 @@ static void bat_handler(struct work_struct *work)
 
 		if (pb.sys_power_noerr <= MBRAIN_NOTIFY_BUDGET_THD && soc != last_soc && cb_func)
 			cb_func();
-
-		if (pb.version == 3 && pb.is_evb == 0)
-			spbm_scmi_to_sspm_command(SPBM_SCMI_SOC_BAT_PWR,
-		soc, pb.sys_power, pb.sys_power_noerr, SPBM_SCMI_SET);
-
 
 		last_temp = temp;
 		last_soc = soc;
@@ -2221,28 +1244,16 @@ static int __used read_power_budget_dts(struct platform_device *pdev)
 
 		if (pb.hpt_max_lv >= BATTERY_PERCENT_LEVEL_NUM)
 			pb.hpt_max_lv = BATTERY_PERCENT_LEVEL_NUM - 1;
-		if (pb.version == 2) {
-			pb.hpt_lv_t[0] = HPT_INIT_SETTING;
-			for (i = 1; i <= pb.hpt_max_lv; i++) {
-				ret = snprintf(str, STR_SIZE, "%s%d", "soc-hpt-ctrl-lv", i);
-				if (ret < 0) {
-					pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-					break;
-				}
-				if (read_dts_val(np, str, &pb.hpt_lv_t[i], 1))
-					pb.hpt_lv_t[i] = HPT_INIT_SETTING;
-				}
+
+		pb.hpt_lv_t[0] = HPT_INIT_SETTING;
+		for (i = 1; i <= pb.hpt_max_lv; i++) {
+			ret = snprintf(str, STR_SIZE, "%s%d", "soc-hpt-ctrl-lv", i);
+			if (ret < 0) {
+				pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
+				break;
 			}
-		if (pb.version == 3) {
-			for (i = 0; i <= pb.hpt_max_lv; i++) {
-				ret = snprintf(str, STR_SIZE, "%s%d", "soc-hpt-volt-lv", i);
-				if (ret < 0) {
-					pr_info("%s:%d: snprintf error %d\n", __func__, __LINE__, ret);
-					break;
-				}
-				if (read_dts_val(np, str, &pb.hpt_lv_t[i], 1))
-					pb.hpt_lv_t[i] = 0;
-			}
+			if (read_dts_val(np, str, &pb.hpt_lv_t[i], 1))
+				pb.hpt_lv_t[i] = HPT_INIT_SETTING;
 		}
 	} else {
 		for (i = 0; i <= pb.temp_max_stage; i++) {
@@ -2546,21 +1557,6 @@ int get_ppb_mbrain_data(struct ppb_mbrain_data *data)
 }
 EXPORT_SYMBOL(get_ppb_mbrain_data);
 
-int get_hpt_mbrain_data(struct hpt_mbrain_data *data)
-{
-	struct ppb3_dbg_t ppb3_dbg_data;
-
-	memset(&ppb3_dbg_data, 0, sizeof(ppb3_dbg_data));
-
-	get_ppb3_debug_info(&ppb3_dbg_data);
-
-	data->oc_count = ppb3_dbg_data.oc_count;
-	data->oc_duration_us = ppb3_dbg_data.oc_duration_us;
-
-	return 0;
-}
-EXPORT_SYMBOL(get_hpt_mbrain_data);
-
 int register_ppb_cgppt_cb(struct ppb_cgppt_dbg_operation *ops)
 {
 	if (!ops)
@@ -2587,23 +1583,6 @@ int unregister_ppb_mbrian_cb(void)
 	return 0;
 }
 EXPORT_SYMBOL(unregister_ppb_mbrian_cb);
-
-int register_hpt_mbrian_cb(ppb_mbrain_func func_p)
-{
-	if (!func_p)
-		return -EINVAL;
-
-	cb_func_hpt = func_p;
-	return 0;
-}
-EXPORT_SYMBOL(register_hpt_mbrian_cb);
-
-int unregister_hpt_mbrian_cb(void)
-{
-	cb_func_hpt = NULL;
-	return 0;
-}
-EXPORT_SYMBOL(unregister_hpt_mbrian_cb);
 
 static int mt_ppb_stop_proc_show(struct seq_file *m, void *v)
 {
@@ -2844,16 +1823,9 @@ static int mt_hpt_ctrl_proc_show(struct seq_file *m, void *v)
 {
 	unsigned int reg = 0;
 
-	if (pb.version == 2) {
-		reg = hpt_ctrl_read(HPT_CTRL);
-		seq_printf(m, "0x%x\n", reg);
-	} else if (pb.version == 3) {
-		reg = hpt_ctrl_read(HPT_CTRL);
-		seq_printf(m, "hpt_ctrl: 0x%x\n", reg);
-		reg = hpt_status_read(0);
-		seq_printf(m, "hpt_status: 0x%x\n", reg);
-	} else
-		seq_printf(m, "hpt_ctrl not supported\n");
+	reg = hpt_ctrl_read(HPT_CTRL);
+	seq_printf(m, "0x%x\n", reg);
+
 	return 0;
 }
 
@@ -2975,118 +1947,6 @@ static ssize_t mt_hpt_sf_setting_proc_write
 	return count;
 }
 
-static int mt_hpt_freq_setting_proc_show(struct seq_file *m, void *v)
-{
-	seq_printf(m, "BCPU: %u\n", bcpu_hpt_freq);
-	seq_printf(m, "MCPU: %u\n", mcpu_hpt_freq);
-	seq_printf(m, "LCPU: %u\n", lcpu_hpt_freq);
-	seq_printf(m, "DCPU: %u\n", dcpu_hpt_freq);
-	seq_printf(m, "GPU: %u\n", gpu_hpt_freq);
-	seq_printf(m, "APU: %u\n", apu_hpt_freq);
-	return 0;
-}
-
-static ssize_t mt_hpt_freq_setting_proc_write
-(struct file *file, const char __user *buffer, size_t count, loff_t *data)
-{
-	char desc[64];
-	char xpu_type[5];
-	unsigned int freq, len = 0;
-	struct plt_ipi_data_s hwpt_data;
-	int ret = 0;
-
-	len = (count < (sizeof(desc) - 1)) ? count : (sizeof(desc) - 1);
-	if (copy_from_user(desc, buffer, len))
-		return 0;
-	desc[len] = '\0';
-
-	if (sscanf(desc, "%4s %u", xpu_type, &freq) != 2) {
-		pr_notice("parameter number not correct\n");
-		return -EPERM;
-	}
-
-	hwpt_data.cmd = PLT_HWPT_IPI_DATA;
-
-	if (strcmp(xpu_type, "BCPU") == 0) {
-		bcpu_hpt_freq = freq;
-		freq /= 1000;
-		hwpt_data.u.hwpt.BMCPU = (freq << 16);
-		ret = mtk_ipi_send_compl(GET_MCUPM_IPIDEV(0), CHAN_PLATFORM, IPI_SEND_POLLING,
-			&hwpt_data, sizeof(struct plt_ipi_data_s) / 4, 2000);
-	} else if (strcmp(xpu_type, "MCPU") == 0) {
-		mcpu_hpt_freq = freq;
-		freq /= 1000;
-		hwpt_data.u.hwpt.BMCPU = freq;
-		ret = mtk_ipi_send_compl(GET_MCUPM_IPIDEV(0), CHAN_PLATFORM, IPI_SEND_POLLING,
-			&hwpt_data, sizeof(struct plt_ipi_data_s) / 4, 2000);
-	} else if (strcmp(xpu_type, "LCPU") == 0) {
-		lcpu_hpt_freq = freq;
-		freq /= 1000;
-		hwpt_data.u.hwpt.LDCPU = (freq << 16);
-		ret = mtk_ipi_send_compl(GET_MCUPM_IPIDEV(0), CHAN_PLATFORM, IPI_SEND_POLLING,
-			&hwpt_data, sizeof(struct plt_ipi_data_s) / 4, 2000);
-	} else if (strcmp(xpu_type, "DCPU") == 0) {
-		dcpu_hpt_freq = freq;
-		freq /= 1000;
-		hwpt_data.u.hwpt.LDCPU = freq;
-		ret = mtk_ipi_send_compl(GET_MCUPM_IPIDEV(0), CHAN_PLATFORM, IPI_SEND_POLLING,
-			&hwpt_data, sizeof(struct plt_ipi_data_s) / 4, 2000);
-	} else if (strcmp(xpu_type, "GPU") == 0) {
-		gpu_hpt_freq = freq;
-		gpufreq_set_mfgsys_config(CONFIG_PREUVLO, freq);
-	} else if (strcmp(xpu_type, "APU") == 0) {
-		apu_hpt_freq = freq;
-		writel(apu_hpt_freq, (void __iomem *)(ppb_sram_base + APU_LIMIT_FREQ_OFFSET));
-	} else {
-		pr_notice("Invalid XPU type\n");
-		return -EPERM;
-	}
-	if (ret)
-		pr_info("Failed to send IPI message: %d\n", ret);
-	return count;
-}
-
-static int mt_hpt_volt_setting_proc_show(struct seq_file *m, void *v)
-{
-
-	u8 lvl = 0;
-
-	if (lbat_get_preuv_lvl(&lvl) == 0)
-		seq_printf(m, "preuv_lv: %u\n", lvl);
-	else
-		seq_puts(m, "get preuv lv1 fail\n");
-	return 0;
-}
-
-static ssize_t mt_hpt_volt_setting_proc_write
-(struct file *file, const char __user *buffer, size_t count, loff_t *data)
-{
-	char desc[64], cmd[21];
-	unsigned int len = 0, val = 0;
-	int ret = 0;
-
-	len = (count < (sizeof(desc) - 1)) ? count : (sizeof(desc) - 1);
-	if (copy_from_user(desc, buffer, len))
-		return 0;
-	desc[len] = '\0';
-
-	if (sscanf(desc, "%20s %d", cmd, &val) != 2) {
-		pr_notice("parameter number not correct\n");
-		return -EPERM;
-	}
-
-	if (strncmp(cmd, "hpt_volt", 8))
-		return -EINVAL;
-
-	if (val <= 5) {
-		ret = lbat_set_preuv_lvl(val);
-		pr_notice("hpt set volt lv ret %d\n", ret);
-	} else
-		pr_notice("hpt volt lv should be 0 ~ 5\n");
-
-	return count;
-}
-
 static int mt_xpu_dbg_dump_proc_show(struct seq_file *m, void *v)
 {
 	struct xpu_dbg_t dbg_data;
@@ -3132,19 +1992,6 @@ static ssize_t mt_combo0_uisoc_proc_write
 	return count;
 }
 
-static int mt_hpt_debug_info_proc_show(struct seq_file *m, void *v)
-{
-	struct ppb3_dbg_t ppb3_dbg_data;
-
-	memset(&ppb3_dbg_data, 0, sizeof(ppb3_dbg_data));
-	get_ppb3_debug_info(&ppb3_dbg_data);
-
-	seq_printf(m, "%d,%d\n",
-		ppb3_dbg_data.oc_count, ppb3_dbg_data.oc_duration_us);
-
-	return 0;
-}
-
 #define PROC_FOPS_RW(name)						\
 static int mt_ ## name ## _proc_open(struct inode *inode, struct file *file)\
 {									\
@@ -3187,10 +2034,6 @@ PROC_FOPS_RW(hpt_ctrl);
 PROC_FOPS_RW(hpt_sf_setting);
 PROC_FOPS_RO(xpu_dbg_dump);
 PROC_FOPS_RW(combo0_uisoc);
-PROC_FOPS_RO(hpt_debug_info);
-PROC_FOPS_RW(hpt_freq_setting);
-PROC_FOPS_RW(hpt_volt_setting);
-
 
 static int mt_ppb_create_procfs(void)
 {
@@ -3219,9 +2062,6 @@ static int mt_ppb_create_procfs(void)
 		PROC_ENTRY(hpt_sf_setting),
 		PROC_ENTRY(xpu_dbg_dump),
 		PROC_ENTRY(combo0_uisoc),
-		PROC_ENTRY(hpt_debug_info),
-		PROC_ENTRY(hpt_freq_setting),
-		PROC_ENTRY(hpt_volt_setting),
 	};
 
 	dir = proc_mkdir("ppb", NULL);
@@ -3265,40 +2105,26 @@ static void __used get_md_dbm_info(void)
 
 static void hpt_bp_cb(enum BATTERY_PERCENT_LEVEL_TAG level)
 {
-	int hpt_reg, hpt_volt_lv, hpt_enable = 0;
-	int ret;
+	int hpt_reg, hpt_enable = 0;
 
-	if (pb.version == 3) {
-		if (level != pb.hpt_cur_lv && level <= pb.hpt_max_lv) {
-			hpt_volt_lv = pb.hpt_lv_t[level];
-			ret = lbat_set_preuv_lvl(hpt_volt_lv);
+	if (level != pb.hpt_cur_lv && level < BATTERY_PERCENT_LEVEL_NUM) {
+		hpt_reg = pb.hpt_lv_t[level];
+		if (hpt_reg)
+			hpt_enable = 1;
 
-			pb.hpt_cur_lv = level;
-			pr_info("%s: hpt_volt_lv=%d pb.hpt_cur_lv=%d ret=%d\n",
-				__func__, pb.hpt_lv_t[level], pb.hpt_cur_lv, ret);
-		}
-	} else if (pb.version == 2) {
-		if (level != pb.hpt_cur_lv && level < BATTERY_PERCENT_LEVEL_NUM) {
-			hpt_reg = pb.hpt_lv_t[level];
-			if (hpt_reg)
-				hpt_enable = 1;
+		if (!hpt_enable && pb.hpt_exclude_lbat_cg_thl)
+			lbat_set_hpt_mode(hpt_enable);
 
-			if (!hpt_enable && pb.hpt_exclude_lbat_cg_thl)
-				lbat_set_hpt_mode(hpt_enable);
+		hpt_ctrl_write(hpt_reg, HPT_CTRL_SET);
+		hpt_reg = ~hpt_reg & 0x7;
+		hpt_ctrl_write(hpt_reg, HPT_CTRL_CLR);
 
-			hpt_ctrl_write(hpt_reg, HPT_CTRL_SET);
-			hpt_reg = ~hpt_reg & 0x7;
-			hpt_ctrl_write(hpt_reg, HPT_CTRL_CLR);
+		if (hpt_enable && pb.hpt_exclude_lbat_cg_thl)
+			lbat_set_hpt_mode(hpt_enable);
 
-			if (hpt_enable && pb.hpt_exclude_lbat_cg_thl)
-				lbat_set_hpt_mode(hpt_enable);
-
-			pb.hpt_cur_lv = level;
-			pr_info("%s: hpt_reg=%d pb.hpt_cur_lv=%d\n",
-				__func__, pb.hpt_lv_t[level], pb.hpt_cur_lv);
-		}
-	} else
-		pr_info("skip %s\n", __func__);
+		pb.hpt_cur_lv = level;
+		pr_info("%s: hpt_reg=%d pb.hpt_cur_lv=%d\n", __func__, pb.hpt_lv_t[level], pb.hpt_cur_lv);
+	}
 }
 
 static int peak_power_budget_probe(struct platform_device *pdev)
@@ -3308,7 +2134,6 @@ static int peak_power_budget_probe(struct platform_device *pdev)
 	void __iomem *addr;
 	struct device_node *np;
 	struct tag_bootmode *tag;
-	int gpio_id = -1;
 
 	pb.dev = &pdev->dev;
 	np = of_find_compatible_node(NULL, NULL, "mediatek,peak_power_budget");
@@ -3324,26 +2149,12 @@ static int peak_power_budget_probe(struct platform_device *pdev)
 
 	ppb_sram_base = addr;
 
-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "ppb3_dbg");
-	addr = devm_ioremap_resource(&pdev->dev, res);
-	if (IS_ERR(addr))
-		pr_info("%s:%d ppb3_dbg get addr error 0x%p\n", __func__, __LINE__, addr);
-	else
-		ppb3_dbg_base = addr;
-
 	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "hpt_ctrl");
 	addr = devm_ioremap_resource(&pdev->dev, res);
 	if (IS_ERR(addr))
 		pr_info("%s:%d hpt_ctrl get addr error 0x%p\n", __func__, __LINE__, addr);
 	else
 		hpt_ctrl_base = addr;
-
-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "hpt_status");
-	addr = devm_ioremap_resource(&pdev->dev, res);
-	if (IS_ERR(addr))
-		pr_info("%s:%d hpt_ctrl get addr error 0x%p\n", __func__, __LINE__, addr);
-	else
-		hpt_status_base = addr;
 
 	spin_lock_init(&ppb_lock);
 
@@ -3363,52 +2174,13 @@ static int peak_power_budget_probe(struct platform_device *pdev)
 	else
 		cpu_dbg_base = addr;
 
-
-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "spbm_sram");
-	addr = devm_ioremap_resource(&pdev->dev, res);
-	if (IS_ERR(addr))
-		pr_info("%s:%d spbm_sram get addr error 0x%p\n", __func__, __LINE__, addr);
-	else
-		spbm_csram_base = addr;
-
-	/* CPU TCM */
-	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "spbm_cputcm");
-	addr = devm_ioremap_resource(&pdev->dev, res);
-	if (IS_ERR(addr))
-		pr_info("%s:%d spbm_cputcm get addr error 0x%p\n", __func__, __LINE__, addr);
-	else
-		spbm_cputcm_base = addr;
-
-
-	/*check chip version from gpio*/
-	gpio_id = of_get_named_gpio(np, "evb-phone-gpio", 0);
-	if (gpio_id < 0) {
-		pr_info("%s:%d evb-phone-gpio not supported, gpio_id=%d\n", __func__, __LINE__, gpio_id);
-	} else {
-		if (gpio_get_value(gpio_id) == 0) //gpio low
-			pb.is_evb = 0; //gpio_id=0 => phone
-		else if(gpio_get_value(gpio_id) == 1)  //gpio high
-			pb.is_evb = 1; //gpio_id=1 => evb
-	}
-
-	pr_info("%s:evb-phone-gpio gpio_id=%d, val=%d, is_evb=%d\n", __func__,
-		gpio_id, gpio_get_value(gpio_id), pb.is_evb);
-	/*check chip version from gpio*/
-
-	ret = sysfs_create_group(kernel_kobj, &spbm_attr_group);
-	if (ret) {
-		pr_info("%s:%d failed to create spbm sysfs, ret=%p\n", __func__, __LINE__, addr);
-		return ret;
-	}
-
-
 	pb.combo0_uisoc = DEFAULT_COMBO0_UISOC;
 	mt_ppb_create_procfs();
 
 	INIT_WORK(&pb.bat_work, bat_handler);
-	read_power_budget_dts(pdev); //get PPB version
+	read_power_budget_dts(pdev);
 
-	if ((pb.version == 2) && hpt_ctrl_read(HPT_CTRL) && pb.hpt_exclude_lbat_cg_thl)
+	if (hpt_ctrl_read(HPT_CTRL) && pb.hpt_exclude_lbat_cg_thl)
 		lbat_set_hpt_mode(1);
 
 	ppb_nb.notifier_call = ppb_psy_event;
@@ -3438,14 +2210,8 @@ static int peak_power_budget_probe(struct platform_device *pdev)
 		register_bp_thl_notify(&hpt_bp_cb, BATTERY_PERCENT_PRIO_HPT);
 	}
 
-	if (pb.version == 3) {
-		timer_setup(&ppb_dbg_timer, ppb3_print_dbg_log, TIMER_DEFERRABLE);
-		mod_timer(&ppb_dbg_timer, jiffies + PPB3_LOG_DURATION);
-		spbm_scmi_init();
-	} else {
-		timer_setup(&ppb_dbg_timer, ppb_print_dbg_log, TIMER_DEFERRABLE);
-		mod_timer(&ppb_dbg_timer, jiffies + PPB_LOG_DURATION);
-	}
+	timer_setup(&ppb_dbg_timer, ppb_print_dbg_log, TIMER_DEFERRABLE);
+	mod_timer(&ppb_dbg_timer, jiffies + PPB_LOG_DURATION);
 
 	ppb_ctrl.ppb_drv_done = 1;
 	return 0;
@@ -3453,7 +2219,6 @@ static int peak_power_budget_probe(struct platform_device *pdev)
 
 static void peak_power_budget_remove(struct platform_device *pdev)
 {
-	sysfs_remove_group(kernel_kobj, &spbm_attr_group);
 }
 
 static const struct of_device_id peak_power_budget_of_match[] = {
