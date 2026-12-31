@@ -29,6 +29,14 @@ struct thermal_cooling_device_ops_extra {
 		unsigned long temperature);
 };
 
+/*
+ * Whether cdev is the cooler that binds[] names for this trip of the zone: what the zones'
+ * bind callbacks decided before 6.12 replaced them with .should_bind.
+ */
+extern bool mtk_thermal_bind_match(struct thermal_zone_device *tz,
+	const struct thermal_trip *trip, struct thermal_cooling_device *cdev,
+	const char *const *binds, int num);
+
 extern
 struct thermal_zone_device *mtk_thermal_zone_device_register_wrapper
 (char *type, struct thermal_trip *trips, int num_trip, void *devdata,
