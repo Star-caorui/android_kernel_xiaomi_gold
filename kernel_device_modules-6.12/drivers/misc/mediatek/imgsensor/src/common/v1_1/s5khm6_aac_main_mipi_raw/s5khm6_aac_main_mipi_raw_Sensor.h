@@ -13,7 +13,6 @@ enum IMGSENSOR_MODE {
 	IMGSENSOR_MODE_CUSTOM2,
 	IMGSENSOR_MODE_CUSTOM3,
 	IMGSENSOR_MODE_CUSTOM4,
-	IMGSENSOR_MODE_CUSTOM5,
 };
 
 struct imgsensor_mode_struct {
@@ -78,7 +77,6 @@ struct imgsensor_info_struct {
 	struct imgsensor_mode_struct custom2;
 	struct imgsensor_mode_struct custom3;
 	struct imgsensor_mode_struct custom4;
-	struct imgsensor_mode_struct custom5;
 
 	kal_uint8 ae_shut_delay_frame; /* shutter delay frame for AE cycle */
 	kal_uint8 ae_sensor_gain_delay_frame;
@@ -97,7 +95,6 @@ struct imgsensor_info_struct {
 	kal_uint8 custom2_delay_frame; /* enter custom2 delay frame num */
 	kal_uint8 custom3_delay_frame; /* enter custom3 delay frame num */
 	kal_uint8 custom4_delay_frame; /* enter custom4 delay frame num */
-	kal_uint8 custom5_delay_frame; /* enter custom5 delay frame num */
 	kal_uint8  frame_time_delay_frame;
 	kal_uint8 margin; /* sensor framelength & shutter margin */
 	kal_uint32 min_shutter; /* min shutter */
@@ -136,18 +133,6 @@ extern int iReadRegI2C(u8 *a_pSendData, u16 a_sizeSendData,
 	u8 *a_pRecvData, u16 a_sizeRecvData,
 		       u16 i2cId);
 extern int iWriteRegI2C(u8 *a_pSendData, u16 a_sizeSendData, u16 i2cId);
-
-//O7 code for HQ-404183 by wuzhenyue at 2024-08-01 start
-extern int iReadRegI2CTiming(u8 *a_pSendData, u16 a_sizeSendData,
-				    u8 *a_pRecvData, u16 a_sizeRecvData,
-				    u16 i2cId, u16 timing);
-
-extern int iWriteRegI2CTiming(u8 *a_pSendData, u16 a_sizeSendData,
-				     u16 i2cId, u16 timing);
-
-extern int iBurstWriteReg_multi(u8 *pData, u32 bytes, u16 i2cId,
-					u16 transfer_length, u16 timing);
-//O7 code for HQ-404183 by wuzhenyue at 2024-08-01 end
 
 extern void read_imx230_eeprom(void);
 int iBurstWriteReg_multi(u8 *pData, u32 bytes, u16 i2cId,

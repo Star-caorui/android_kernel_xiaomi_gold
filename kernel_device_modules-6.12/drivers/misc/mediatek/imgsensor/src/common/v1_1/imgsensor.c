@@ -54,11 +54,9 @@
 #if defined(CONFIG_MTK_CAM_SECURE_I2C)
 #include "imgsensor_ca.h"
 #endif
-
-#if defined(CONFIG_CUSTOM_SMARTLDO)
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 start */
 #include "camera_hw/smartldo/smartldo.h"
-#endif
-
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 end */
 #include "seninf_drv.h"
 
 static DEFINE_MUTEX(gimgsensor_mutex);
@@ -66,14 +64,6 @@ static DEFINE_MUTEX(gimgsensor_open_mutex);
 
 struct IMGSENSOR gimgsensor;
 MUINT32 last_id;
-
-
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 start
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-extern unsigned int iovdd_cnt;
-extern unsigned int avdd_cnt;
-#endif
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 end
 
 /******************************************************************************
  * Profiling
@@ -497,7 +487,9 @@ MINT32 imgsensor_sensor_close(struct IMGSENSOR_SENSOR *psensor)
 	}
 
 	IMGSENSOR_FUNCTION_EXIT();
-
+/* N17 code for HQ-299774 by changqi at 2023/06/28 start */
+	sensor_temperature = 0;
+/* N17 code for HQ-299774 by changqi at 2023/06/28 end */
 	return ret;
 }
 
@@ -567,9 +559,9 @@ static inline int imgsensor_check_is_alive(struct IMGSENSOR_SENSOR *psensor)
 	imgsensor_hw_power(&pimgsensor->hw,
 			psensor,
 			IMGSENSOR_HW_POWER_STATUS_OFF);
-#if defined(CONFIG_CUSTOM_SMARTLDO)
+	/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 start */
 	mdelay(5);
-#endif
+	/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 end */
 	IMGSENSOR_PROFILE(&psensor_inst->profile_time, "CheckIsAlive");
 
 	return err ? -EIO : err;
@@ -594,7 +586,6 @@ int imgsensor_set_driver(struct IMGSENSOR_SENSOR *psensor)
 	imgsensor_i2c_filter_msg(&psensor_inst->i2c_cfg, true);
 
 	while (i < MAX_NUM_OF_SUPPORT_SENSOR && pimgsensor->psensor_list[i]) {
-		PK_DBG("[%s]:[Load Sensor Init][%s]\n", __func__, psensor_inst->psensor_list->name);
 		if (pimgsensor->psensor_list[i]->init) {
 			pimgsensor->psensor_list[i]->init(&psensor->pfunc);
 
@@ -668,7 +659,11 @@ MUINT32 Get_Camera_Temperature(
 					(MUINT32 *) &FeatureParaLen);
 
 		PK_DBG("indexDual(%d), temperature(%d)\n", indexDual, *temp);
-
+/* N17 code for HQ-299774 by changqi at 2023/06/15 start */
+#if defined(S5KHM6_SEMCO_MAIN_MIPI_RAW) || defined(S5KHM6_AAC_MAIN_MIPI_RAW)
+        sensor_temperature = *temp;
+#endif
+/* N17 code for HQ-299774 by changqi at 2023/06/15 end */
 		*valid &= ~SENSOR_TEMPERATURE_NOT_POWER_ON;
 
 		if (*temp != 0) {
@@ -1101,15 +1096,6 @@ static inline int adopt_CAMERA_HW_FeatureControl(void *pBuf)
 			(struct IMGSENSOR_SENSOR_LIST *)pFeaturePara;
 		/* NOTICE: MUINT32 (*init)(struct SENSOR_FUNCTION_STRUCT **pfFunc) */
 		/* Not used and don't use due to A32+K64 no support ioctl of address type */
-
-		//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-09-19 start
-		#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-		iovdd_cnt = 0;
-		avdd_cnt = 0;
-		pr_info(" SENSOR_FEATURE_SET_DRIVER  iovdd_cnt=%d, avdd_cnt=%d",iovdd_cnt, avdd_cnt);
-		#endif
-		//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-09-19 end
-
 		if (FeatureParaLen < (1 * sizeof(MUINT32) + 32 * sizeof(MUINT8))) {
 			PK_DBG("FeatureParaLen is too small %d\n", FeatureParaLen);
 			kfree(pFeaturePara);
@@ -1166,10 +1152,6 @@ static inline int adopt_CAMERA_HW_FeatureControl(void *pBuf)
 	case SENSOR_FEATURE_GET_SENSOR_HDR_CAPACITY:
 	case SENSOR_FEATURE_GET_MIPI_PIXEL_RATE:
 	case SENSOR_FEATURE_GET_AWB_REQ_BY_SCENARIO:
-	case SENSOR_FEATURE_GET_RAW_BIT_BY_SCENARIO:
-	case SENSOR_FEATURE_GET_SATURATION_LEVEL_BY_SCENARIO:
-	case SENSOR_FEATURE_GET_GAIN_RATIO_BY_SCENARIO:
-	case SENSOR_FEATURE_GET_DCG_GAIN_MODE_BY_SCENARIO:
 		{
 			MUINT32 *pValue = NULL;
 			unsigned long long *pFeaturePara_64 =
@@ -2002,14 +1984,6 @@ static inline int adopt_CAMERA_HW_FeatureControl(void *pBuf)
 		set_sensor_streaming_state((int)psensor->inst.sensor_idx, 1);
 		break;
 #endif
-/*O6 code for HQ-390181 by yanzewen start*/
-	case SENSOR_FEATURE_SET_CURR_LENS_DATA:
-		ret = imgsensor_sensor_feature_control(psensor,
-					pFeatureCtrl->FeatureId,
-					(unsigned char *)pFeaturePara,
-					(unsigned int *)&FeatureParaLen);
-		break;
-/*O6 code for HQ-390181 by yanzewen end*/
 	default:
 		ret = imgsensor_sensor_feature_control(psensor,
 					pFeatureCtrl->FeatureId,
@@ -2496,11 +2470,9 @@ static int imgsensor_probe(struct platform_device *pplatform_device)
 	}
 
 	phw->common.pplatform_device = pplatform_device;
-
-#if defined(CONFIG_CUSTOM_SMARTLDO)
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 start */
 	smartldo_i2c_create();
-#endif
-
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 end */
 	imgsensor_hw_init(phw);
 	imgsensor_i2c_create();
 	imgsensor_proc_init();
@@ -2516,10 +2488,9 @@ static int imgsensor_probe(struct platform_device *pplatform_device)
 static void imgsensor_remove(struct platform_device *pplatform_device)
 {
 	struct IMGSENSOR *pimgsensor = &gimgsensor;
-
-#if defined(CONFIG_CUSTOM_SMARTLDO)
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 start */
 	smartldo_i2c_delete();
-#endif
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 end */
 	imgsensor_i2c_delete();
 
 	/* Release char driver */

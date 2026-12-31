@@ -11,13 +11,12 @@
 
 /* Legacy design */
 struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
-
-//O7 code for HQ-390085 by wuzhenyue at 20240702 start
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-#if defined(S5KHM6_OFILM_MAIN_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_S5KHM6_OFILM_MAIN_MIPI_RAW,
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 start */
+//N17 code for HQ-293325 by wangqiang start
+#if defined(S5KHM6_SEMCO_MAIN_MIPI_RAW)
 		{
+			SENSOR_DRVNAME_S5KHM6_SEMCO_MAIN_MIPI_RAW,
+			{
 				{RST, Vol_Low, 1},
 				{DOVDD, Vol_1800, 1},
 				{AVDD, Vol_2500, 1},
@@ -25,14 +24,15 @@ struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
 				{AFVDD, Vol_2800, 1},
 				{RST, Vol_High, 1},
 				{SensorMCLK, Vol_High, 15},
+			},
 		},
-	},
 #endif
-//O7 code for HQ-390090 by wuzhenyue at 20240708 start
+//N17 code for HQ-293325 by wangqiang end
+//N17 code for HQ-293325 by wuzhenyue  start
 #if defined(S5KHM6_AAC_MAIN_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_S5KHM6_AAC_MAIN_MIPI_RAW,
 		{
+			SENSOR_DRVNAME_S5KHM6_AAC_MAIN_MIPI_RAW,
+			{
 				{RST, Vol_Low, 1},
 				{DOVDD, Vol_1800, 1},
 				{AVDD, Vol_2500, 1},
@@ -40,130 +40,198 @@ struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
 				{AFVDD, Vol_2800, 1},
 				{RST, Vol_High, 1},
 				{SensorMCLK, Vol_High, 15},
+			},
 		},
-	},
 #endif
-#if defined(S5KHM6_SUNNY_MAIN_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_S5KHM6_SUNNY_MAIN_MIPI_RAW,
+//N17 code for HQ-293325 by wuzhenyue end
+/* N17 code for HQ-293325 by chenxiaoyong at 2023/04/21 start */
+#if defined(OV64B40_OFILM_MAIN_MIPI_RAW)
 		{
+			SENSOR_DRVNAME_OV64B40_OFILM_MAIN_MIPI_RAW,
+			{
 				{RST, Vol_Low, 1},
+				{SensorMCLK, Vol_High, 1},
+				{AVDD, Vol_2800, 1},
 				{DOVDD, Vol_1800, 1},
-				{AVDD, Vol_2500, 1},
-				{DVDD, Vol_1000, 1},
+				{DVDD, Vol_1100, 1},
 				{AFVDD, Vol_2800, 1},
-				{RST, Vol_High, 1},
-				{SensorMCLK, Vol_High, 15},
+				{RST, Vol_High, 8}
+			},
+		},
+#endif
+/* N17 code for HQ-293325 by chenxiaoyong at 2023/04/21 end */
+#if defined(OV50D40_SUNNY_MAIN_MIPI_RAW)
+		{
+			SENSOR_DRVNAME_OV50D40_SUNNY_MAIN_MIPI_RAW,
+			{
+				{RST, Vol_Low, 1},
+   				{SensorMCLK, Vol_High, 1},
+  				{AVDD, Vol_2800, 1},
+   				{DOVDD, Vol_1800, 1},
+   				{DVDD1, Vol_1200, 1},
+				{AFVDD, Vol_2800, 1},
+  				{RST, Vol_High, 8}
+			},
+		},
+#endif
+/* N17 code for HQ-293326 by zhaoyue start*/
+#if defined(OV16A1Q_AAC_FRONT_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_OV16A1Q_AAC_FRONT_MIPI_RAW,
+		{
+			{RST, Vol_Low, 1},
+			{AVDD, Vol_2800, 1},
+			{DVDD, Vol_1200, 1},
+			{DOVDD, Vol_1800, 1},
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_High, 8}
 		},
 	},
 #endif
-//O7 code for HQ-390090 by wuzhenyue at 20240708 end
-//O7 code for HQ-390085 by wuzhenyue at 20240702 end
-//O7 code for HQ-390096 by zhaoyue at 20240702 start
-//O7 code for HQ-401941 by lidong at 20240717 start
-#if defined(OV20B40_OFILM_FRONT_MIPI_RAW)
+#if defined(OV16A1Q_SUNNY_FRONT_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_OV16A1Q_SUNNY_FRONT_MIPI_RAW,
 		{
-			SENSOR_DRVNAME_OV20B40_OFILM_FRONT_MIPI_RAW,
-			{
-				{RST, Vol_Low, 6},
+			{RST, Vol_Low, 1},
+			{AVDD, Vol_2800, 1},
+			{DVDD, Vol_1200, 1},
+			{DOVDD, Vol_1800, 1},
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_High, 8}
+		},
+	},
+#endif
+/* N17 code for HQ-293326 by zhaoyue end*/
+/* gold's GC16B3 front cameras, as in stock's module */
+#if defined(GC16B3_AAC_FRONT_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_GC16B3_AAC_FRONT_MIPI_RAW,
+		{
+			{RST, Vol_Low, 1},
+			{DOVDD, Vol_1800, 1},
+			{DVDD, Vol_1200, 1},
+			{AVDD, Vol_2800, 0},
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_High, 8}
+		},
+	},
+#endif
+#if defined(GC16B3_SUNNY_FRONT_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_GC16B3_SUNNY_FRONT_MIPI_RAW,
+		{
+			{RST, Vol_Low, 1},
+			{DOVDD, Vol_1800, 1},
+			{DVDD, Vol_1200, 1},
+			{AVDD, Vol_2800, 0},
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_High, 8}
+		},
+	},
+#endif
+/* N17 code for HQ-293327 by changqi start*/
+#if defined(OV08D10_AAC_ULTRA_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_OV08D10_AAC_ULTRA_MIPI_RAW,
+		{
+			{RST, Vol_Low, 1},
+			{DOVDD, Vol_1800, 1},
+			{AVDD, Vol_2800, 1},
+			{DVDD, Vol_1200, 6},
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_High, 9},
+		},
+	},
+#endif
+#if defined(OV08D10_SUNNY_ULTRA_MIPI_RAW)
+	{
+		SENSOR_DRVNAME_OV08D10_SUNNY_ULTRA_MIPI_RAW,
+		{
+			{RST, Vol_Low, 1},
+			{DOVDD, Vol_1800, 1},
+			{AVDD, Vol_2800, 1},
+			{DVDD, Vol_1200, 6},
+			{SensorMCLK, Vol_High, 1},
+			{RST, Vol_High, 9},
+		},
+	},
+#endif
+/* N17 code for HQ-293327 by changqi end*/
+/* N17 code for HQ-293329 by wuzhenyue start*/
+#if defined(SC202CS_AAC_DEPTH_MIPI_RAW)
+    {
+        SENSOR_DRVNAME_SC202CS_AAC_DEPTH_MIPI_RAW,
+        {
+				{RST, Vol_Low, 1},
+				{SensorMCLK, Vol_High, 0},
 				{DOVDD, Vol_1800, 0},
+				{AVDD, Vol_2800, 1},
+				{RST, Vol_High, 6}
+        },
+    },
+#endif
+/* N17 code for HQ-293329 by wuzhenyue end*/
+/* N17 code for HQ-293328 by yinrong start*/
+#if defined(SC202PCS_AAC_MACRO_MIPI_RAW)
+		{
+			SENSOR_DRVNAME_SC202PCS_AAC_MACRO_MIPI_RAW,
+			{
+				{RST, Vol_Low, 1},
+				{SensorMCLK, Vol_High, 0},
+				{DOVDD, Vol_1800, 0},
+				{AVDD, Vol_2800, 1},
 				{DVDD, Vol_1200, 0},
-				{AVDD, Vol_2800, 0},
-				{SensorMCLK, Vol_High, 1},
 				{RST, Vol_High, 6}
 			},
 		},
 #endif
-#if defined(OV20B40_SUNNY_FRONT_MIPI_RAW)
-		{
-			SENSOR_DRVNAME_OV20B40_SUNNY_FRONT_MIPI_RAW,
-			{
-				{RST, Vol_Low, 6},
+/* N17 code for HQ-293328 by yinrong end*/
+/* N17 code for HQ-293329 by wuzhenyue start*/
+#if defined(SC202CS_SUNNY_DEPTH_MIPI_RAW)
+    {
+        SENSOR_DRVNAME_SC202CS_SUNNY_DEPTH_MIPI_RAW,
+        {
+				{RST, Vol_Low, 1},
+				{SensorMCLK, Vol_High, 0},
 				{DOVDD, Vol_1800, 0},
+				{AVDD, Vol_2800, 1},
+				{RST, Vol_High, 6}
+        },
+    },
+#endif
+/* N17 code for HQ-293329 by wuzhenyue end*/
+/* N17 code for HQ-293329 by wuzhenyue start*/
+/* N17 code for HQ-293325 by miaozhongshu at 2023/06/07 start */
+#if defined(SC202CS_SUNNY2_DEPTH_MIPI_RAW)
+    {
+        SENSOR_DRVNAME_SC202CS_SUNNY2_DEPTH_MIPI_RAW,
+        {
+				{RST, Vol_Low, 1},
+				{SensorMCLK, Vol_High, 0},
+				{DOVDD, Vol_1800, 0},
+				{AVDD, Vol_2800, 1},
+				{RST, Vol_High, 6}
+        },
+    },
+#endif
+/* N17 code for HQ-293325 by miaozhongshu at 2023/06/07 end */
+/* N17 code for HQ-293329 by wuzhenyue end*/
+/* N17 code for HQ-293328 by yinrong start*/
+#if defined(SC202PCS_SUNNY_MACRO_MIPI_RAW)
+		{
+			SENSOR_DRVNAME_SC202PCS_SUNNY_MACRO_MIPI_RAW,
+			{
+				{RST, Vol_Low, 1},
+				{SensorMCLK, Vol_High, 0},
+				{DOVDD, Vol_1800, 0},
+				{AVDD, Vol_2800, 1},
 				{DVDD, Vol_1200, 0},
-				{AVDD, Vol_2800, 0},
-				{SensorMCLK, Vol_High, 1},
 				{RST, Vol_High, 6}
 			},
 		},
 #endif
-//O7 code for HQ-401941 by lidong at 20240717 end
-//O7 code for HQ-390096 by zhaoyue at 20240702 end
-/*O7 code for HQ-390099 by changqi start*/
-#if defined(SC202V_TRULY_MACRO_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_SC202V_TRULY_MACRO_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{SensorMCLK, Vol_High, 1},
-			{DOVDD, Vol_1800, 1},
-			{AVDD, Vol_2800, 5},
-			//{DVDD, Vol_1200, 0},
-			{RST, Vol_High, 10}
-		},
-	},
-#endif
-/*O7 code for HQ-390102 by zhanglinjun at 20240801 start*/
-#if defined(SC202V_TRULY2_MACRO_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_SC202V_TRULY2_MACRO_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{SensorMCLK, Vol_High, 1},
-			{DOVDD, Vol_1800, 1},
-			{AVDD, Vol_2800, 5},
-			//{DVDD, Vol_1200, 0},
-			{RST, Vol_High, 10}
-		},
-	},
-#endif
-/*O7 code for HQ-390102 by zhanglinjun at 20240801 end*/
-#if defined(SC202V_AAC_MACRO_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_SC202V_AAC_MACRO_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{SensorMCLK, Vol_High, 1},
-			{DOVDD, Vol_1800, 1},
-			{AVDD, Vol_2800, 5},
-			//{DVDD, Vol_1200, 0},
-			{RST, Vol_High, 10}
-		},
-	},
-#endif
-/*O7 code for HQ-390099 by changqi end*/
-/*O7 code for HQ-390104 by chenxiaoyong at 20240702 start*/
-#if defined(OV02F1B_AAC_DEPTH_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_OV02F1B_AAC_DEPTH_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{SensorMCLK, Vol_High, 1},
-			{DOVDD, Vol_1800, 1},
-			{AVDD, Vol_2800, 5},
-			//{DVDD, Vol_1200, 1},
-			{RST, Vol_High, 10}
-		},
-	},
-#endif
-/*O7 code for HQ-390104 by chenxiaoyong at 20240702 end*/
-/*O7 code for HQ-390106 by geyanjie at 20240704 start*/
-#if defined(OV02F1B_SUNNY_DEPTH_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_OV02F1B_SUNNY_DEPTH_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{SensorMCLK, Vol_High, 1},
-			{DOVDD, Vol_1800, 1},
-			{AVDD, Vol_2800, 5},
-			//{DVDD, Vol_1200, 1},
-			{RST, Vol_High, 10}
-		},
-	},
-#endif
-/*O7 code for HQ-390106 by geyanjie at 20240704 end*/
-#endif
-//O7 code for HQ-390085 by wuzhenyue at 20240702 end
+/* N17 code for HQ-293328 by yinrong end*/
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 end */
 #if defined(HI1339_MIPI_RAW)
 		{
 			SENSOR_DRVNAME_HI1339_MIPI_RAW,
@@ -185,7 +253,7 @@ struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
 			{RST, Vol_Low, 1},
 			{AVDD, Vol_2900, 0},
 			{DVDD, Vol_1200, 0},
-			{DOVDD, Vol_1804, 1},
+			{DOVDD, Vol_1800, 1},
 			{AFVDD, Vol_2900, 0},
 			{RST, Vol_High, 5},
 			{SensorMCLK, Vol_High, 1},
@@ -218,21 +286,6 @@ struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
 		},
 	},
 #endif
-
-#if defined(S5KHP3_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_S5KHP3_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{DVDD, Vol_1000, 1},  //0.9v
-			{AVDD,  Vol_2500, 1},  //2.2v
-			{DOVDD, Vol_1800, 1},
-			{RST, 1, 1},
-			{SensorMCLK, Vol_High, 1},
-		},
-	},
-#endif
-
 #if defined(IMX766_MIPI_RAW)
 	{
 		SENSOR_DRVNAME_IMX766_MIPI_RAW,
@@ -266,22 +319,6 @@ struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
 		},
 	},
 #endif
-#if defined(S5KJN1SQ03_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_S5KJN1SQ03_MIPI_RAW,
-		{
-			{PDN, Vol_Low, 0},
-			{RST, Vol_Low, 0},
-			{DVDD, Vol_1800, 1},
-			{DOVDD, Vol_1000,1},
-			{AVDD, Vol_2800, 1},
-			{AFVDD, Vol_2800, 1},
-			{PDN, Vol_High, 0},
-			{RST, Vol_High, 3},
-			{SensorMCLK, Vol_High, 11},
-		},
-	},
-#endif
 #if defined(IMX586_MIPI_RAW)
 	{
 		SENSOR_DRVNAME_IMX586_MIPI_RAW,
@@ -294,21 +331,6 @@ struct IMGSENSOR_HW_POWER_SEQ sensor_power_sequence[] = {
 			{DVDD, Vol_1100, 0},
 			{SensorMCLK, Vol_High, 1},
 			{RST, Vol_High, 3}
-		},
-	},
-#endif
-#if defined(IMX06C_MIPI_RAW)
-	{
-		SENSOR_DRVNAME_IMX06C_MIPI_RAW,
-		{
-			{RST, Vol_Low, 1},
-			{DOVDD, Vol_1800, 1},
-			{AVDD, Vol_2800, 1},
-			{AVDD1, Vol_1800, 1},
-			{AFVDD, Vol_2800, 0},
-			{DVDD1, Vol_1100, 1},
-			{SensorMCLK, Vol_High, 1},
-			{RST, Vol_High, 5}
 		},
 	},
 #endif

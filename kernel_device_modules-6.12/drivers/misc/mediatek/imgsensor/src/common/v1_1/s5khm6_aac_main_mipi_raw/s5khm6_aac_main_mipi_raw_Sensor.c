@@ -18,30 +18,39 @@
 
 #undef VENDOR_EDIT
 
-#define PFX "S5KHM6_AAC_camera_sensor"
+#define PFX "S5KHM6_camera_sensor"
 
 #define LOG_INF(format, args...)	pr_debug(PFX "[%s] " format, __func__, ##args)
 
-//#define I2C_BUFFER_LEN 255 /* trans# max is 255, each 3 bytes */
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 start
-#define FPT_SEAMLESS_SUPPORT 1
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 end
+#define I2C_BUFFER_LEN 255 /* trans# max is 255, each 3 bytes */
+
+//N17 code for HQ-293325 by jixinji at 2023/05/10 start
+//N17 code for HQ-297334 by liyang at 2023/05/31 start
+//N17 code for HQ-297662 by liyang at 2023/06/15 start
 #define S5KHM6_PDAF_SWITCH 1
+//N17 code for HQ-297662 by liyang at 2023/06/15 end
+//N17 code for HQ-297334 by liyang at 2023/05/31 end
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/16 start
 #define VENDOR_ID 0x10
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/16 end
 static bool bIsLongExposure = KAL_FALSE;
 
 static kal_uint16 s5khm6_table_write_cmos_sensor(kal_uint16 * para, kal_uint32 len);
 
 static DEFINE_SPINLOCK(imgsensor_drv_lock);
 
+//N17 code for HQ-293325 by wangqiang start
 static struct imgsensor_info_struct imgsensor_info = {
-	.sensor_id = S5KHM6_AAC_MAIN_SENSOR_ID,	//0x1AD6
+	.sensor_id = S5KHM6_AAC_MAIN_SENSOR_ID,	//0x1AD7
 
 	.checksum_value = 0xa4c32546,
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/10 start
 	.pre = {
 		.pclk = 1640000000,
+/* N17 code for HQ-299317 by miaozhongshu at 2023/06/16 start */
 		.linelength = 14080,
 		.framelength = 3882,
+/* N17 code for HQ-299317 by miaozhongshu at 2023/06/16 end */
 		.startx = 0,
 		.starty = 0,
 		.grabwindow_width = 4000,
@@ -52,8 +61,10 @@ static struct imgsensor_info_struct imgsensor_info = {
 	},
 	.cap = {
 		.pclk = 1640000000,
+/* N17 code for HQ-308731 by wangqiang at 2023/07/25 start */
 		.linelength = 16896,
 		.framelength = 3234,
+/* N17 code for HQ-308731 by wangqiang at 2023/07/25 end */
 		.startx = 0,
 		.starty = 0,
 		.grabwindow_width = 4000,
@@ -74,10 +85,12 @@ static struct imgsensor_info_struct imgsensor_info = {
 		.mipi_pixel_rate = 1440504000,
 		.max_framerate = 300,
 	},
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/16 start
 	.hs_video = {
 		.pclk = 1640000000,
 		.linelength = 8704,
-		.framelength = 1568,
+		.framelength = 1564,
 		.startx = 0,
 		.starty = 0,
 		.grabwindow_width = 1920,
@@ -86,6 +99,8 @@ static struct imgsensor_info_struct imgsensor_info = {
 		.mipi_pixel_rate = 1440504000,
 		.max_framerate = 1200,
 	},
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/16 end
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 	.slim_video = {
 		.pclk = 1640000000,
 		.linelength = 17360,
@@ -100,8 +115,10 @@ static struct imgsensor_info_struct imgsensor_info = {
 	},
 	.custom1 = {
 		.pclk = 1640000000,
-		.linelength = 14080,
-		.framelength = 4848,
+/* N17 code for HQ-293330 by xuyanfei at 2023/05/11 start */
+		.linelength = 11152,
+		.framelength = 6127,
+/* N17 code for HQ-293330 by xuyanfei at 2023/05/11 end*/
 		.startx = 0,
 		.starty = 0,
 		.grabwindow_width = 4000,
@@ -110,23 +127,26 @@ static struct imgsensor_info_struct imgsensor_info = {
 		.mipi_pixel_rate = 1440504000,
 		.max_framerate = 240,
 	},
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
+//N17 code for HQ-319475 by wuzhenyue at 2023/08/17 start
 	.custom2 = {
 		.pclk = 1640000000,
 		.linelength = 20472,
-		.framelength = 9984,
+		.framelength = 13351,
 		.startx = 0,
 		.starty = 0,
 		.grabwindow_width = 12000,
 		.grabwindow_height = 9000,
 		.mipi_data_lp2hs_settle_dc = 0x22,
-		.max_framerate = 80,
+		.max_framerate = 60,
 		.mipi_pixel_rate = 1440504000,
 	},
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 start
+//N17 code for HQ-319475 by wuzhenyue at 2023/08/17 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	.custom3 = {
 		.pclk = 1640000000,
-		.linelength = 16816,
-		.framelength = 3248,
+		.linelength = 16896,
+		.framelength = 3234,
 		.startx = 0,
 		.starty = 0,
 		.grabwindow_width = 4000,
@@ -135,32 +155,10 @@ static struct imgsensor_info_struct imgsensor_info = {
 		.mipi_pixel_rate = 1440504000,
 		.max_framerate = 300,
 	},
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 end
-	.custom4 = {
-		.pclk = 1640000000,
-		.linelength = 11088,
-		.framelength = 2464,
-		.startx = 0,
-		.starty = 0,
-		.grabwindow_width = 4000,
-		.grabwindow_height = 2252,
-		.mipi_data_lp2hs_settle_dc = 85,
-		.mipi_pixel_rate = 1440504000,
-		.max_framerate = 600,
-	},
-
-	.custom5 = {
-		.pclk = 1640000000,
-		.linelength = 8704,
-		.framelength = 6272,
-		.startx = 0,
-		.starty = 0,
-		.grabwindow_width = 1920,
-		.grabwindow_height = 1080,
-		.mipi_data_lp2hs_settle_dc = 85,
-		.mipi_pixel_rate = 1440504000,
-		.max_framerate = 300,
-	},
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/10 end
+//N17 code for HQ-293325 by jixinji at 2023/05/17 start
 	.margin = 25,		/* sensor framelength & shutter margin */
 	.min_shutter = 12,	/* min shutter */
 	.min_gain = BASEGAIN,
@@ -170,13 +168,16 @@ static struct imgsensor_info_struct imgsensor_info = {
 	.gain_step = 1,
 	.gain_type = 0,
 	.max_frame_length = 0x56FFFF,
+//N17 code for HQ-293325 by jixinji at 2023/05/17 end
 	.ae_shut_delay_frame = 0,
 	.ae_sensor_gain_delay_frame = 0,
 	.ae_ispGain_delay_frame = 2,	/* isp gain delay frame for AE cycle */
 	.ihdr_support = 0,	/* 1, support; 0,not support */
 	.ihdr_le_firstline = 0,	/* 1,le first ; 0, se first */
 	.temperature_support = 1,/* 1, support; 0,not support */
-	.sensor_mode_num = 10,	/* support sensor mode num */
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
+	.sensor_mode_num = 8,	/* support sensor mode num */
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 
 	.cap_delay_frame = 2,	/* enter capture delay frame num */
 	.pre_delay_frame = 2,	/* enter preview delay frame num */
@@ -184,10 +185,12 @@ static struct imgsensor_info_struct imgsensor_info = {
 	.hs_video_delay_frame = 2,
 	.slim_video_delay_frame = 2,	/* enter slim video delay frame num */
 	.custom1_delay_frame = 2,	/* enter custom1 delay frame num */
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	.custom2_delay_frame = 2,	/* enter custom2 delay frame num */
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	.custom3_delay_frame = 2,	/* enter custom3 delay frame num */
-	.custom4_delay_frame = 2,	/* enter custom4 delay frame num */
-	.custom5_delay_frame = 2,	/* enter custom5 delay frame num */
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 	.frame_time_delay_frame = 2,
 
 	.isp_driving_current = ISP_DRIVING_4MA,
@@ -205,6 +208,7 @@ static struct imgsensor_info_struct imgsensor_info = {
 
 	.i2c_speed = 1000, /* i2c read/write speed */
 };
+//N17 code for HQ-293325 by wangqiang end
 
 static struct imgsensor_struct imgsensor = {
 	.mirror = IMAGE_NORMAL,	/* mirrorflip information */
@@ -224,21 +228,30 @@ static struct imgsensor_struct imgsensor = {
 	.ae_frm_mode.frame_mode_2 = IMGSENSOR_AE_MODE_SE,
 };
 
+//N17 code for HQ-293325 by wangqiang start
 /* Sensor output window information */
-static struct SENSOR_WINSIZE_INFO_STRUCT imgsensor_winsize_info[10] = {
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
+static struct SENSOR_WINSIZE_INFO_STRUCT imgsensor_winsize_info[8] = {
 	{12000, 9000, 0,   0, 12000, 9000,  4000, 3000, 0, 0,  4000, 3000,  0,  0,  4000, 3000}, /* Preview */
 	{12000, 9000, 0,   0, 12000, 9000,  4000, 3000, 0, 0,  4000, 3000,  0,  0,  4000, 3000}, /* capture */
 	{12000, 9000, 0,1122, 12000, 6756,  4000, 2252, 0, 0,  4000, 2252,  0,  0,  4000, 2252}, // video
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	{12000, 9000, 240,1260,11520, 6480, 1920, 1080, 0, 0,  1920, 1080,  0,  0,  1920, 1080}, /* hs_video */
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 	{12000, 9000, 0,   0, 12000, 9000,  4000, 3000, 0, 0,  4000, 3000,  0,  0,  4000, 3000}, /* slim video */
 	{12000, 9000, 0,   0, 12000, 9000,  4000, 3000, 0, 0,  4000, 3000,  0,  0,  4000, 3000}, /* custom1 */
 	{12000, 9000, 0,   0, 12000, 9000, 12000, 9000, 0, 0, 12000, 9000,  0,  0, 12000, 9000},/* custom2 */
 	{12000, 9000,4000,3000,4000, 3000,  4000, 3000, 0, 0,  4000, 3000,  0,  0,  4000, 3000},/* custom3 */
-	{12000, 9000, 0,1122, 12000, 6756,  4000, 2252, 0, 0,  4000, 2252,  0,  0,  4000, 2252}, /* custom4 */
-	{12000, 9000, 240,1260,11520, 6480, 1920, 1080, 0, 0,  1920, 1080,  0,  0,  1920, 1080}, /* custom5 */
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 };
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
  /*VC1 for HDR(DT=0X35), VC2 for PDAF(DT=0X36), unit : 10bit */
-static struct SENSOR_VC_INFO_STRUCT SENSOR_VC_INFO[7] = {
+ //N17 code for HQ-293325 by wangqiang end
+ //N17 code for HQ-293325 by jixinji at 2023/05/10 start
+ //N17 code for HQ-297662 by liyang at 2023/06/15 start
+ //N17 code for HQ-310269 by wangqiang at 2023/08/02 start
+static struct SENSOR_VC_INFO_STRUCT SENSOR_VC_INFO[6] = {
 	/* Preview mode setting */
 	{0x03, 0x0a, 0x00, 0x08, 0x40, 0x00,
 	 0x00, 0x2b, 0x0FA0, 0x0BB8, 0x00, 0x00, 0x0280, 0x0001,
@@ -260,62 +273,33 @@ static struct SENSOR_VC_INFO_STRUCT SENSOR_VC_INFO[7] = {
 	 0x00, 0x2b, 0x0780, 0x0438, 0x00, 0x00, 0x00, 0x00,
 	 0x00, 0x00, 0x0000, 0x0000, 0x00, 0x00, 0x0000, 0x0000},
 	 /*isz setting*/
-	 {0x03, 0x0a, 0x00, 0x08, 0x40, 0x00,
-	 0x00, 0x2b, 4000, 3000, 0x00, 0x00, 0x0000, 0x0000,
-	 0x01, 0x2b, 1336, 1000, 0x00, 0x00, 0x0000, 0x0000},
-	 //O7 code for HQ-404434 by wuzhenyue at 2024-08-09 start
-	 /*dual setting*/
-	 {0x03, 0x0a, 0x00, 0x08, 0x40, 0x00,
-	 0x00, 0x2b, 0x0780, 0x0438, 0x00, 0x00, 0x0000, 0x0000,
-	 0x01, 0x2b, 960, 540, 0x00, 0x00, 0x0000, 0x0000},
+    {0x03, 0x0a, 0x00, 0x08, 0x40, 0x00,
+     0x00, 0x2b, 4000, 3000, 0x00, 0x00, 0x0000, 0x0000,
+     0x01, 0x2b, 1332, 1000, 0x00, 0x00, 0x0000, 0x0000},
 };
-static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_binning_dual = {
-		.i4OffsetX	= 0,
+static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_isz = {
+		.i4OffsetX	= 1,
 		.i4OffsetY	= 0,
-		.i4PitchX	= 2,
-		.i4PitchY	= 4,
-		.i4PairNum	= 1,
-		.i4SubBlkW	= 2,
-		.i4SubBlkH	= 4,
-		.i4BlockNumX = 960,
-		.i4BlockNumY = 270,
+		.i4PitchX	= 12,
+		.i4PitchY	= 12,
+		.i4PairNum	= 8,
+		.i4SubBlkW	= 3,
+		.i4SubBlkH	= 6,
+		.i4BlockNumX = 333,
+		.i4BlockNumY = 250,
 		.iMirrorFlip = 0,
 		.i4PosL = {
-			{1, 0}, {3, 0},
+			{3, 1}, {6, 1}, {9, 1}, {12, 1}, {3, 7}, {6, 7}, {9, 7}, {12, 7},
 		},
 		.i4PosR = {
-			{0, 0}, {2, 0},
+			{2, 1}, {5, 1}, {8, 1}, {11, 1}, {2, 7}, {5, 7}, {8, 7}, {11, 7},
 		},
 		.i4Crop = {
-			{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},
+			{0,0},{4000,3000},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},
 			{0,0},{0,0},{0,0},
 		},
 };
-//O7 code for HQ-404434 by wuzhenyue at 2024-08-09 end
-//O7 code for HQ-404662 by wuzhenyue at 2024-08-01 start
-static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_isz = {
-        .i4OffsetX  = 0,
-        .i4OffsetY  = 0,
-        .i4PitchX   = 6,
-        .i4PitchY   = 6,
-        .i4PairNum  = 2,
-        .i4SubBlkW  = 3,
-        .i4SubBlkH  = 6,
-        .i4BlockNumX = 668,
-        .i4BlockNumY = 500,
-        .iMirrorFlip = 0,
-        .i4PosL = {
-            {1, 0}, {4, 0},
-        },
-        .i4PosR = {
-            {0, 0}, {3, 0},
-        },
-        .i4Crop = {
-            {0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{4000,3000},{0,0},
-            {0,0},{0,0},{0,0},
-        },
-};
-//O7 code for HQ-404662 by wuzhenyue at 2024-08-01 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 /* If mirror flip */
 static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_binning = {
 		.i4OffsetX	= 0,
@@ -335,6 +319,7 @@ static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_binning = {
 			{0, 0}, {2, 0},
 		},
 };
+//N17 code for HQ-297662 by liyang at 2023/06/26 start
 static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_binning_video = {
 		.i4OffsetX	= 0,
 		.i4OffsetY	= 0,
@@ -353,10 +338,13 @@ static struct SET_PD_BLOCK_INFO_T imgsensor_pd_info_binning_video = {
 			{0, 0}, {2, 0},
 		},
 		.i4Crop = {
-			{0,0},{0,0},{0,374},{0,0},{0,0},{0,0},{0,0},{0,0},{0,374},
-			{0,0},{0,0},{0,0},
+			{0,0},{0,0},{0,374},{0,0},{0,0},{0,0},{0,0},{0,374},{0,0},
+			{0,0},{0,0},{0,374},
 		},
 };
+//N17 code for HQ-297662 by liyang at 2023/06/26 end
+//N17 code for HQ-297662 by liyang at 2023/06/15 end
+//N17 code for HQ-293325 by jixinji at 2023/05/10 end
 
 static kal_uint16 read_cmos_sensor(kal_uint32 addr)
 {
@@ -493,7 +481,7 @@ static void set_shutter(kal_uint32 shutter)
 	unsigned long flags;
 	kal_uint16 realtime_fps = 0;
 
-	if(shutter >= 65535)
+	if(shutter >= 72150)
 	{
 		/*enter long exposure mode */
 		kal_uint32 exposure_time;
@@ -503,7 +491,7 @@ static void set_shutter(kal_uint32 shutter)
 		bIsLongExposure = KAL_TRUE;
 		exposure_time = shutter*imgsensor.line_length/1599000;
 		long_shutter = shutter / 128 ;
-		LOG_INF("Long Exposure Mode long_shutter = %d, long_exposure_time =%u ms\n", long_shutter, exposure_time);
+		LOG_INF("Long Exposure Mode long_shutter = %hu, long_exposure_time =%u ms\n", long_shutter, exposure_time);
 		new_framelength = long_shutter + 24;
 
 		write_cmos_sensor(0x0340, new_framelength);
@@ -646,15 +634,19 @@ static kal_uint16 set_gain(kal_uint16 gain)
 {
 	kal_uint16 reg_gain, max_gain = 64 * BASEGAIN;
 
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
 	if (imgsensor.sensor_mode == IMGSENSOR_MODE_CUSTOM2) {
 		max_gain = 8 * BASEGAIN;
 	}
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	else if (imgsensor.sensor_mode == IMGSENSOR_MODE_CUSTOM3) {
 		max_gain = 16 * BASEGAIN;
 	}
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end/
 
 	if (gain < BASEGAIN || gain > max_gain) {
 		LOG_INF("Error current gain :%d max gain setting: %d\n", gain, max_gain);
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
 		if (gain < BASEGAIN)
 			gain = BASEGAIN;
 		else if (gain > max_gain)
@@ -705,6 +697,7 @@ static kal_uint32 s5khm6_awb_gain(struct SET_SENSOR_AWB_GAIN *pSetSensorAWB)
 	return ERROR_NONE;
 }
 
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
 /*write AWB gain to sensor*/
 static void feedback_awbgain(struct SET_SENSOR_AWB_GAIN *pSetSensorAWB)
 {
@@ -712,12 +705,15 @@ static void feedback_awbgain(struct SET_SENSOR_AWB_GAIN *pSetSensorAWB)
 	UINT32 g_gain = (pSetSensorAWB->ABS_GAIN_GR + pSetSensorAWB->ABS_GAIN_GB)/2;
 	UINT32 b_gain = pSetSensorAWB->ABS_GAIN_B;
 
+//N17 code for HQ-292705 by wangqiang at 2023/05/30 start
 	write_cmos_sensor(0x0D82, r_gain * 2);
 	write_cmos_sensor(0x0D84, g_gain * 2);
 	write_cmos_sensor(0X0D86, b_gain * 2);
+//N17 code for HQ-292705 by wangqiang at 2023/05/30 end
 	LOG_INF("r:g:b=%d:%d:%d, origin r:gr:gb:b=%d:%d:%d:%d", r_gain, g_gain, b_gain,
 		pSetSensorAWB->ABS_GAIN_R, pSetSensorAWB->ABS_GAIN_GR, pSetSensorAWB->ABS_GAIN_GB, pSetSensorAWB->ABS_GAIN_B);
 }
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
 
 static void check_stremoff(void)
 {
@@ -737,6 +733,7 @@ static void check_stremoff(void)
 static kal_uint32 streaming_control(kal_bool enable)
 {
 	LOG_INF("streaming_enable(0=Sw Standby,1=streaming): %d\n", enable);
+//N17 code for HQ-293325 by wangqiang start
 	write_cmos_sensor(0xFCFC, 0x4000);
 	if (enable)
 	{
@@ -745,86 +742,50 @@ static kal_uint32 streaming_control(kal_bool enable)
 	else
 	{
 		write_cmos_sensor(0x0100, 0x0000);
+//N17 code for HQ-293325 by wangqiang end
 		check_stremoff();
 	}
 	return ERROR_NONE;
 }
-//O7 code for HQ-404183 by wuzhenyue at 2024-08-01 start
-#define MULTI_WRITE 1
 
-#if MULTI_WRITE
-#define I2C_BUFFER_LEN 1020 /* trans# max is 255, each 3 bytes */
-#else
-#define I2C_BUFFER_LEN 4
-#endif
-
-static kal_uint16 s5khm6_table_write_cmos_sensor(kal_uint16 *para,kal_uint32 len)
+static kal_uint16 s5khm6_table_write_cmos_sensor(kal_uint16 *para, kal_uint32 len)
 {
 	char puSendCmd[I2C_BUFFER_LEN];
-	unsigned int  tosend, IDX;
-	unsigned short  addr, data, addr_last;
-	unsigned short  single_addr = 0;
-	unsigned short  single_data = 0;
+	kal_uint32 tosend, IDX;
+	kal_uint16 addr = 0, addr_last = 0, data;
+
 	tosend = 0;
 	IDX = 0;
-	while(IDX < len)
-	{
-		addr = para[IDX];
-		if(tosend == 0)
-		{
-			addr_last = addr - 2;
-		}
-		else
-		{
-			addr_last = para[IDX - 2];
-		}
 
-		if (tosend == 0)
+	while (len > IDX) {
+		addr = para[IDX];
+
 		{
-			single_addr = addr;
 			puSendCmd[tosend++] = (char)(addr >> 8);
 			puSendCmd[tosend++] = (char)(addr & 0xFF);
-			data = para[IDX+1];
-			single_data = data;
+			data = para[IDX + 1];
 			puSendCmd[tosend++] = (char)(data >> 8);
 			puSendCmd[tosend++] = (char)(data & 0xFF);
 			IDX += 2;
+			addr_last = addr;
 		}
-		else if (addr == (addr_last + 2))
-		{
-			data = para[IDX+1];
-			puSendCmd[tosend++] = (char)(data >> 8);
-			puSendCmd[tosend++] = (char)(data & 0xFF);
-			IDX += 2;
-		}
-		// to send out the data if the sen buffer is full or last data or to program to the different address.
-		if ((tosend == I2C_BUFFER_LEN) || (IDX == len) || (addr != (addr_last + 2)))
-		{
-			if(tosend < 5)
-			{
-				iWriteRegI2CTiming(puSendCmd, 4,
-					imgsensor.i2c_write_id, imgsensor_info.i2c_speed);
-			}
-			else
-			{
-				iBurstWriteReg_multi(puSendCmd,
-							tosend,
-							imgsensor.i2c_write_id,
-							tosend,
-							imgsensor_info.i2c_speed);
-			}
+		/* Write when remain buffer size is less than 3 bytes
+		 * or reach end of data
+		 */
+		if ((I2C_BUFFER_LEN - tosend) < 4 || IDX == len || addr != addr_last) {
+			iBurstWriteReg_multi(puSendCmd,	tosend,	imgsensor.i2c_write_id,	4, imgsensor_info.i2c_speed);
 			tosend = 0;
 		}
 	}
 	return 0;
 }
-//O7 code for HQ-404183 by wuzhenyue at 2024-08-01 end
-//O7 code for HQ-424314 by lidong at 2024-10-11 start
+
 static void sensor_init(void)
 {
 	LOG_INF("+\n");
+//N17 code for HQ-293325 by wangqiang start
 	write_cmos_sensor(0xFCFC, 0x4000);
-	write_cmos_sensor(0x0000, 0x01D0);
+	write_cmos_sensor(0x0000, 0x01C0);
 	write_cmos_sensor(0x0000, 0x1AD6);
 	write_cmos_sensor(0xFCFC, 0x4000);//init
 	write_cmos_sensor(0x6010, 0x0001);
@@ -834,10 +795,11 @@ static void sensor_init(void)
 	write_cmos_sensor(0x0136, 0x1800);
 	mdelay(1);
 	// 2nd Tnp
+//N17 code for HQ-293325 by wangqiang end
 	s5khm6_table_write_cmos_sensor(s5khm6_init_setting,	sizeof(s5khm6_init_setting)/sizeof(kal_uint16));
 	LOG_INF("-\n");
 }	/*	  sensor_init  */
-//O7 code for HQ-424314 by lidong at 2024-10-11 end
+
 static void preview_setting(void)
 {
 	LOG_INF("+\n");
@@ -848,27 +810,35 @@ static void preview_setting(void)
 static void capture_setting(kal_uint16 currefps)
 {
 	LOG_INF("+ currefps:%d\n", currefps);
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 start */
 	s5khm6_table_write_cmos_sensor(s5khm6_capture_setting, sizeof(s5khm6_capture_setting)/sizeof(kal_uint16));
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 end */
 	LOG_INF("-\n");
 }
 
 static void normal_video_setting(kal_uint16 currefps)
 {
 	LOG_INF("+ currefps:%d\n", currefps);
+//N17 code for HQ-293325 by wangqiang start
 	s5khm6_table_write_cmos_sensor(s5khm6_normal_video_setting,	sizeof(s5khm6_normal_video_setting)/sizeof(kal_uint16));
+//N17 code for HQ-293325 by wangqiang end
 	LOG_INF("-\n");
 }
 
 static void hs_video_setting(void)
 {
 	LOG_INF("+\n");
+//N17 code for HQ-293325 by jixinji at 2023/05/30 start
 	s5khm6_table_write_cmos_sensor(s5khm6_hs_video_setting,	sizeof(s5khm6_hs_video_setting)/sizeof(kal_uint16));
+	//s5khm6_table_write_cmos_sensor(s5khm6_preview_setting, sizeof(s5khm6_preview_setting)/sizeof(kal_uint16));
+//N17 code for HQ-293325 by jixinji at 2023/05/30 end
 	LOG_INF("-\n");
 }
 
 static void slim_video_setting(void)
 {
 	LOG_INF("+\n");
+	//s5khm6_table_write_cmos_sensor(s5khm6_slim_video_setting, sizeof(s5khm6_slim_video_setting)/sizeof(kal_uint16));
 	s5khm6_table_write_cmos_sensor(s5khm6_preview_setting, sizeof(s5khm6_preview_setting)/sizeof(kal_uint16));
 	LOG_INF("-*\n");
 }
@@ -880,33 +850,23 @@ static void custom1_setting(void)
 	LOG_INF("-\n");
 }
 
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 static void custom2_setting(void)
 {
 	LOG_INF("+\n");
 	s5khm6_table_write_cmos_sensor(s5khm6_custom2_setting, sizeof(s5khm6_custom2_setting)/sizeof(kal_uint16));
 	LOG_INF("-\n");
 }
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 static void custom3_setting(void)
 {
 	LOG_INF("+\n");
 	s5khm6_table_write_cmos_sensor(s5khm6_custom3_setting, sizeof(s5khm6_custom3_setting)/sizeof(kal_uint16));
 	LOG_INF("-\n");
 }
-
-static void custom4_setting(void)
-{
-	LOG_INF("+\n");
-	s5khm6_table_write_cmos_sensor(s5khm6_custom4_setting, sizeof(s5khm6_custom4_setting)/sizeof(kal_uint16));
-	LOG_INF("-\n");
-}
-
-static void custom5_setting(void)
-{
-	LOG_INF("+\n");
-	s5khm6_table_write_cmos_sensor(s5khm6_custom5_setting, sizeof(s5khm6_custom5_setting)/sizeof(kal_uint16));
-	LOG_INF("-\n");
-}
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 static kal_uint16 get_vendor_id(void)
 {
 	kal_uint16 get_byte = 0;
@@ -941,6 +901,7 @@ static kal_uint32 get_imgsensor_id(UINT32 *sensor_id)
 		imgsensor.i2c_write_id = imgsensor_info.i2c_addr_table[i];
 		spin_unlock(&imgsensor_drv_lock);
 		do {
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/16 start
 			*sensor_id = read_cmos_sensor(0x0000)+1;
 			LOG_INF("s5khm6-aac sensor id = 0x%x, vendor id = 0x%x",*sensor_id ,vendor_id);
 			if (*sensor_id == imgsensor_info.sensor_id) {
@@ -960,101 +921,20 @@ static kal_uint32 get_imgsensor_id(UINT32 *sensor_id)
 		i++;
 		retry = 2;
 	}
+//N17 code for HQ-293325 by wuzhenyue at 2023/05/16 end
 	if (*sensor_id != imgsensor_info.sensor_id) {
+//N17 code for HQ-293325 by wangqiang start
 		/*if Sensor ID is not correct,
 		 *Must set *sensor_id to 0xFFFFFFFF
 		 */
 		*sensor_id = 0xFFFFFFFF;
 		return ERROR_SENSOR_CONNECT_FAIL;
+//N17 code for HQ-293325 by wangqiang end
 	}
 	return ERROR_NONE;
 }
 
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 start
-#ifdef FPT_SEAMLESS_SUPPORT
-enum {
-	SHUTTER_NE_FRM_1 = 0,
-	GAIN_NE_FRM_1,
-	FRAME_LEN_NE_FRM_1,
-	HDR_TYPE_FRM_1,
-	SHUTTER_NE_FRM_2,
-	GAIN_NE_FRM_2,
-	FRAME_LEN_NE_FRM_2,
-	HDR_TYPE_FRM_2,
-	SHUTTER_SE_FRM_1,
-	GAIN_SE_FRM_1,
-	SHUTTER_SE_FRM_2,
-	GAIN_SE_FRM_2,
-	SHUTTER_ME_FRM_1,
-	GAIN_ME_FRM_1,
-	SHUTTER_ME_FRM_2,
-	GAIN_ME_FRM_2,
-};
-/*
-static void extend_frame_length(kal_uint32 total_frame_length)
-{
-	imgsensor.extend_frame_length_en =  KAL_TRUE;
-	if (imgsensor.extend_frame_length_en) {
-		write_cmos_sensor(0x0340, total_frame_length & 0xFFFF);
-		imgsensor.extend_frame_length_en = KAL_FALSE;
-		LOG_INF("total_frame_length = %d\n", total_frame_length);
-	}
-}
-*/
 
-static kal_uint32 seamless_switch(enum MSDK_SCENARIO_ID_ENUM scenario_id, uint32_t *ae_ctrl)
-{
-	LOG_INF("seamless switch to %d !\n", scenario_id);
-	switch (scenario_id) {
-	case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
-		spin_lock(&imgsensor_drv_lock);
-		imgsensor.sensor_mode = IMGSENSOR_MODE_PREVIEW;
-		imgsensor.pclk = imgsensor_info.pre.pclk;
-		imgsensor.line_length = imgsensor_info.pre.linelength;
-		imgsensor.frame_length = imgsensor_info.pre.framelength;
-		imgsensor.min_frame_length = imgsensor_info.pre.framelength;
-		imgsensor.autoflicker_en = KAL_FALSE;
-		spin_unlock(&imgsensor_drv_lock);
-
-		LOG_INF("seamless switch sesor mode 0,1-exp!\n");
-		s5khm6_table_write_cmos_sensor(fast_mode_change_index00, sizeof(fast_mode_change_index00) / sizeof(kal_uint16));
-		if (ae_ctrl) {
-			LOG_INF("call SENSOR_SCENARIO_ID_CAMERA_PREVIEW %d %d", ae_ctrl[SHUTTER_NE_FRM_1], ae_ctrl[GAIN_NE_FRM_1]);
-			set_shutter(ae_ctrl[SHUTTER_NE_FRM_1]);
-			set_gain(ae_ctrl[GAIN_NE_FRM_1]);
-		}
-		break;
-
-	case MSDK_SCENARIO_ID_CUSTOM3:
-		spin_lock(&imgsensor_drv_lock);
-		imgsensor.sensor_mode = IMGSENSOR_MODE_CUSTOM3;
-		imgsensor.pclk = imgsensor_info.custom3.pclk;
-		imgsensor.line_length = imgsensor_info.custom3.linelength;
-		imgsensor.frame_length = imgsensor_info.custom3.framelength;
-		imgsensor.min_frame_length = imgsensor_info.custom3.framelength;
-		imgsensor.autoflicker_en = KAL_FALSE;
-		spin_unlock(&imgsensor_drv_lock);
-
-		LOG_INF("seamless switch custom3-1exp!\n");
-		s5khm6_table_write_cmos_sensor(fast_mode_change_index01, sizeof(fast_mode_change_index01) / sizeof(kal_uint16));
-		if (ae_ctrl) {
-			LOG_INF("call SENSOR_SCENARIO_ID_CUSTOM3 %d %d %d %d",
-				ae_ctrl[SHUTTER_NE_FRM_1], ae_ctrl[GAIN_NE_FRM_1], ae_ctrl[SHUTTER_SE_FRM_1], ae_ctrl[GAIN_SE_FRM_1]);
-			set_shutter(ae_ctrl[SHUTTER_NE_FRM_1]);
-			set_gain(ae_ctrl[GAIN_NE_FRM_1]);
-		}
-		break;
-
-	default:
-		LOG_INF("error! wrong setting in set_seamless_switch = %d", scenario_id);
-		return 0xff;
-		break;
-	}
-
-	return 0;
-}
-#endif
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 end
 /*************************************************************************
  * FUNCTION
  *	open
@@ -1077,7 +957,7 @@ static kal_uint32 open(void)
 	kal_uint8 retry = 2;
 	kal_uint16 sensor_id = 0;
 
-	LOG_INF("+\n");
+	LOG_INF("s5khm6-aac open +\n");
 	while (imgsensor_info.i2c_addr_table[i] != 0xff) {
 		spin_lock(&imgsensor_drv_lock);
 		imgsensor.i2c_write_id = imgsensor_info.i2c_addr_table[i];
@@ -1085,10 +965,10 @@ static kal_uint32 open(void)
 		do {
 			sensor_id = read_cmos_sensor(0x0000)+1;
 			if (sensor_id == imgsensor_info.sensor_id) {
-				LOG_INF("i2c write id: 0x%x, sensor id: 0x%x\n", imgsensor.i2c_write_id, sensor_id);
+				LOG_INF("s5khm6-aac i2c write id: 0x%x, sensor id: 0x%x\n", imgsensor.i2c_write_id, sensor_id);
 				break;
 			}
-			LOG_INF("Read sensor id fail, sensor id: 0x%x, i2c: 0x%x\n", sensor_id, imgsensor.i2c_write_id);
+			LOG_INF("s5khm6-aac Read sensor id fail, sensor id: 0x%x, i2c: 0x%x\n", sensor_id, imgsensor.i2c_write_id);
 			retry--;
 		} while (retry > 0);
 		i++;
@@ -1297,6 +1177,7 @@ static kal_uint32 custom1(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
 	return ERROR_NONE;
 }	/* custom1 */
 
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 static kal_uint32 custom2(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
 			  MSDK_SENSOR_CONFIG_STRUCT *sensor_config_data)
 {
@@ -1314,7 +1195,9 @@ static kal_uint32 custom2(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
 
 	return ERROR_NONE;
 } /* custom2*/
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 static kal_uint32 custom3(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
 			  MSDK_SENSOR_CONFIG_STRUCT *sensor_config_data)
 {
@@ -1332,42 +1215,7 @@ static kal_uint32 custom3(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
 
 	return ERROR_NONE;
 } /* custom3*/
-
-static kal_uint32 custom4(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
-			  MSDK_SENSOR_CONFIG_STRUCT *sensor_config_data)
-{
-	spin_lock(&imgsensor_drv_lock);
-	imgsensor.sensor_mode = IMGSENSOR_MODE_CUSTOM4;
-	imgsensor.pclk = imgsensor_info.custom4.pclk;
-	imgsensor.line_length = imgsensor_info.custom4.linelength;
-	imgsensor.frame_length = imgsensor_info.custom4.framelength;
-	imgsensor.min_frame_length = imgsensor_info.custom4.framelength;
-	imgsensor.autoflicker_en = KAL_FALSE;
-	spin_unlock(&imgsensor_drv_lock);
-	custom4_setting();
-
-	set_mirror_flip(imgsensor.mirror);
-
-	return ERROR_NONE;
-} /* custom4*/
-
-static kal_uint32 custom5(MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *image_window,
-			  MSDK_SENSOR_CONFIG_STRUCT *sensor_config_data)
-{
-	spin_lock(&imgsensor_drv_lock);
-	imgsensor.sensor_mode = IMGSENSOR_MODE_CUSTOM5;
-	imgsensor.pclk = imgsensor_info.custom5.pclk;
-	imgsensor.line_length = imgsensor_info.custom5.linelength;
-	imgsensor.frame_length = imgsensor_info.custom5.framelength;
-	imgsensor.min_frame_length = imgsensor_info.custom5.framelength;
-	imgsensor.autoflicker_en = KAL_FALSE;
-	spin_unlock(&imgsensor_drv_lock);
-	custom5_setting();
-
-	set_mirror_flip(imgsensor.mirror);
-
-	return ERROR_NONE;
-} /* custom5*/
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 
 static kal_uint32
 get_resolution(MSDK_SENSOR_RESOLUTION_INFO_STRUCT *sensor_resolution)
@@ -1403,25 +1251,19 @@ get_resolution(MSDK_SENSOR_RESOLUTION_INFO_STRUCT *sensor_resolution)
 	sensor_resolution->SensorCustom1Height =
 		imgsensor_info.custom1.grabwindow_height;
 
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	sensor_resolution->SensorCustom2Width =
 		imgsensor_info.custom2.grabwindow_width;
 	sensor_resolution->SensorCustom2Height =
 		imgsensor_info.custom2.grabwindow_height;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	sensor_resolution->SensorCustom3Width =
 		imgsensor_info.custom3.grabwindow_width;
 	sensor_resolution->SensorCustom3Height =
 		imgsensor_info.custom3.grabwindow_height;
-
-	sensor_resolution->SensorCustom4Width =
-		imgsensor_info.custom4.grabwindow_width;
-	sensor_resolution->SensorCustom4Height =
-		imgsensor_info.custom4.grabwindow_height;
-
-	sensor_resolution->SensorCustom5Width =
-		imgsensor_info.custom5.grabwindow_width;
-	sensor_resolution->SensorCustom5Height =
-		imgsensor_info.custom5.grabwindow_height;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 	return ERROR_NONE;
 } /* get_resolution */
 
@@ -1450,10 +1292,12 @@ static kal_uint32 get_info(enum MSDK_SCENARIO_ID_ENUM scenario_id,
 	sensor_info->HighSpeedVideoDelayFrame = imgsensor_info.hs_video_delay_frame;
 	sensor_info->SlimVideoDelayFrame = imgsensor_info.slim_video_delay_frame;
 	sensor_info->Custom1DelayFrame = imgsensor_info.custom1_delay_frame;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	sensor_info->Custom2DelayFrame = imgsensor_info.custom2_delay_frame;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	sensor_info->Custom3DelayFrame = imgsensor_info.custom3_delay_frame;
-	sensor_info->Custom4DelayFrame = imgsensor_info.custom4_delay_frame;
-	sensor_info->Custom5DelayFrame = imgsensor_info.custom5_delay_frame;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 send
 	sensor_info->SensorMasterClockSwitch = 0; /* not use */
 	sensor_info->SensorDrivingCurrent = imgsensor_info.isp_driving_current;
 
@@ -1517,26 +1361,20 @@ static kal_uint32 get_info(enum MSDK_SCENARIO_ID_ENUM scenario_id,
 		sensor_info->SensorGrabStartY = imgsensor_info.custom1.starty;
 		sensor_info->MIPIDataLowPwr2HighSpeedSettleDelayCount =	imgsensor_info.custom1.mipi_data_lp2hs_settle_dc;
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	case MSDK_SCENARIO_ID_CUSTOM2:
 		sensor_info->SensorGrabStartX = imgsensor_info.custom2.startx;
 		sensor_info->SensorGrabStartY = imgsensor_info.custom2.starty;
 		sensor_info->MIPIDataLowPwr2HighSpeedSettleDelayCount =	imgsensor_info.custom2.mipi_data_lp2hs_settle_dc;
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	case MSDK_SCENARIO_ID_CUSTOM3:
 		sensor_info->SensorGrabStartX = imgsensor_info.custom3.startx;
 		sensor_info->SensorGrabStartY = imgsensor_info.custom3.starty;
 		sensor_info->MIPIDataLowPwr2HighSpeedSettleDelayCount =	imgsensor_info.custom3.mipi_data_lp2hs_settle_dc;
 		break;
-	case MSDK_SCENARIO_ID_CUSTOM4:
-		sensor_info->SensorGrabStartX = imgsensor_info.custom4.startx;
-		sensor_info->SensorGrabStartY = imgsensor_info.custom4.starty;
-		sensor_info->MIPIDataLowPwr2HighSpeedSettleDelayCount =	imgsensor_info.custom4.mipi_data_lp2hs_settle_dc;
-		break;
-	case MSDK_SCENARIO_ID_CUSTOM5:
-		sensor_info->SensorGrabStartX = imgsensor_info.custom5.startx;
-		sensor_info->SensorGrabStartY = imgsensor_info.custom5.starty;
-		sensor_info->MIPIDataLowPwr2HighSpeedSettleDelayCount =	imgsensor_info.custom5.mipi_data_lp2hs_settle_dc;
-		break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 	default:
 		sensor_info->SensorGrabStartX = imgsensor_info.pre.startx;
 		sensor_info->SensorGrabStartY = imgsensor_info.pre.starty;
@@ -1575,18 +1413,16 @@ static kal_uint32 control(enum MSDK_SCENARIO_ID_ENUM scenario_id,
 	case MSDK_SCENARIO_ID_CUSTOM1:
 		custom1(image_window, sensor_config_data);
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	case MSDK_SCENARIO_ID_CUSTOM2:
 		custom2(image_window, sensor_config_data);
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	case MSDK_SCENARIO_ID_CUSTOM3:
 		custom3(image_window, sensor_config_data);
 		break;
-	case MSDK_SCENARIO_ID_CUSTOM4:
-		custom4(image_window, sensor_config_data);
-		break;
-	case MSDK_SCENARIO_ID_CUSTOM5:
-		custom5(image_window, sensor_config_data);
-		break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 	default:
 		LOG_INF("Error ScenarioId setting");
 		preview(image_window, sensor_config_data);
@@ -1742,6 +1578,7 @@ static kal_uint32 set_max_framerate_by_scenario(
 		if (imgsensor.frame_length > imgsensor.shutter)
 			set_dummy();
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
 		frame_length = imgsensor_info.custom2.pclk / framerate * 10
 				/ imgsensor_info.custom2.linelength;
@@ -1758,6 +1595,8 @@ static kal_uint32 set_max_framerate_by_scenario(
 		if (imgsensor.frame_length > imgsensor.shutter)
 			set_dummy();
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
 		frame_length = imgsensor_info.custom3.pclk / framerate * 10
 				/ imgsensor_info.custom3.linelength;
@@ -1774,38 +1613,7 @@ static kal_uint32 set_max_framerate_by_scenario(
 		if (imgsensor.frame_length > imgsensor.shutter)
 			set_dummy();
 		break;
-		case MSDK_SCENARIO_ID_CUSTOM4:
-		frame_length = imgsensor_info.custom4.pclk / framerate * 10
-				/ imgsensor_info.custom4.linelength;
-		spin_lock(&imgsensor_drv_lock);
-		imgsensor.dummy_line =
-			(frame_length > imgsensor_info.custom4.framelength)
-			? (frame_length - imgsensor_info.custom4.framelength)
-			: 0;
-		imgsensor.frame_length =
-			imgsensor_info.custom4.framelength
-			+ imgsensor.dummy_line;
-		imgsensor.min_frame_length = imgsensor.frame_length;
-		spin_unlock(&imgsensor_drv_lock);
-		if (imgsensor.frame_length > imgsensor.shutter)
-			set_dummy();
-		break;
-		case MSDK_SCENARIO_ID_CUSTOM5:
-		frame_length = imgsensor_info.custom5.pclk / framerate * 10
-				/ imgsensor_info.custom5.linelength;
-		spin_lock(&imgsensor_drv_lock);
-		imgsensor.dummy_line =
-			(frame_length > imgsensor_info.custom5.framelength)
-			? (frame_length - imgsensor_info.custom5.framelength)
-			: 0;
-		imgsensor.frame_length =
-			imgsensor_info.custom5.framelength
-			+ imgsensor.dummy_line;
-		imgsensor.min_frame_length = imgsensor.frame_length;
-		spin_unlock(&imgsensor_drv_lock);
-		if (imgsensor.frame_length > imgsensor.shutter)
-			set_dummy();
-		break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 	default:  /*coding with  preview scenario by default*/
 		frame_length = imgsensor_info.pre.pclk / framerate * 10
 			/ imgsensor_info.pre.linelength;
@@ -1850,18 +1658,16 @@ static kal_uint32 get_default_framerate_by_scenario(
 	case MSDK_SCENARIO_ID_CUSTOM1:
 		*framerate = imgsensor_info.custom1.max_framerate;
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 	case MSDK_SCENARIO_ID_CUSTOM2:
 		*framerate = imgsensor_info.custom2.max_framerate;
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 	case MSDK_SCENARIO_ID_CUSTOM3:
 		*framerate = imgsensor_info.custom3.max_framerate;
 		break;
-	case MSDK_SCENARIO_ID_CUSTOM4:
-		*framerate = imgsensor_info.custom4.max_framerate;
-		break;
-	case MSDK_SCENARIO_ID_CUSTOM5:
-		*framerate = imgsensor_info.custom5.max_framerate;
-		break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 	default:
 		break;
 	}
@@ -1872,6 +1678,7 @@ static kal_uint32 get_default_framerate_by_scenario(
 static kal_uint32 set_test_pattern_mode(kal_bool enable)
 {
 	LOG_INF("enable: %d\n", enable);
+//N17 code for HQ-300879 by wuzhenyue at 2023/06/26 start
 	if (enable){
 		write_cmos_sensor(0x0600, 0x0001); /*solid color*/
 		write_cmos_sensor(0x0602, 0x0000);
@@ -1882,6 +1689,7 @@ static kal_uint32 set_test_pattern_mode(kal_bool enable)
 	else{
 		write_cmos_sensor(0x0600, 0x0000); /*No pattern*/
 	}
+//N17 code for HQ-300879 by wuzhenyue at 2023/06/26 end
 	spin_lock(&imgsensor_drv_lock);
 	imgsensor.test_pattern = enable;
 	spin_unlock(&imgsensor_drv_lock);
@@ -1890,6 +1698,7 @@ static kal_uint32 set_test_pattern_mode(kal_bool enable)
 
 static kal_uint32 get_sensor_temperature(void)
 {
+//N17 code for HQ-293325 by wangqiang start
 	INT32 ret;
 	INT32 temperature;
 	INT32 temperature_convert;
@@ -1910,6 +1719,7 @@ static kal_uint32 get_sensor_temperature(void)
 		temperature_convert = 20;
 
 	LOG_INF("ret = %x temperature_convert(%d), read_reg(%x)\n", ret, temperature_convert, temperature);
+//N17 code for HQ-293325 by wangqiang end
 	return temperature_convert;
 }
 
@@ -1927,24 +1737,27 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 	struct SET_PD_BLOCK_INFO_T *PDAFinfo;
 	struct SENSOR_WINSIZE_INFO_STRUCT *wininfo;
 	struct SENSOR_VC_INFO_STRUCT *pvcinfo;
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
 	struct SET_SENSOR_AWB_GAIN *pSetSensorAWB =
 		(struct SET_SENSOR_AWB_GAIN *) feature_para;
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
 
 	MSDK_SENSOR_REG_INFO_STRUCT *sensor_reg_data
 		= (MSDK_SENSOR_REG_INFO_STRUCT *) feature_para;
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 start
-#ifdef FPT_SEAMLESS_SUPPORT
-	uint32_t *pAeCtrls;
-	uint32_t *pScenarios;
-#endif
-	LOG_INF("feature_control feature_id = %d\n", feature_id);
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 end
+
+	/*LOG_INF("feature_id = %d\n", feature_id);*/
 	switch (feature_id) {
 	case SENSOR_FEATURE_GET_AWB_REQ_BY_SCENARIO:
 		switch (*feature_data) {
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 start */
         case MSDK_SCENARIO_ID_CAMERA_CAPTURE_JPEG:
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 end */
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1)) = 1;
 			break;
 		default:
@@ -1987,22 +1800,18 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 				= imgsensor_info.custom1.pclk;
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 				= imgsensor_info.custom2.pclk;
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 				= imgsensor_info.custom3.pclk;
 			break;
-		case MSDK_SCENARIO_ID_CUSTOM4:
-			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
-				= imgsensor_info.custom4.pclk;
-			break;
-		case MSDK_SCENARIO_ID_CUSTOM5:
-			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
-				= imgsensor_info.custom5.pclk;
-			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 		case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 		default:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
@@ -2037,26 +1846,20 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 			= (imgsensor_info.custom1.framelength << 16)
 				+ imgsensor_info.custom1.linelength;
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 			= (imgsensor_info.custom2.framelength << 16)
 				+ imgsensor_info.custom2.linelength;
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 			= (imgsensor_info.custom3.framelength << 16)
 				+ imgsensor_info.custom3.linelength;
 			break;
-		case MSDK_SCENARIO_ID_CUSTOM4:
-			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
-			= (imgsensor_info.custom4.framelength << 16)
-				+ imgsensor_info.custom4.linelength;
-			break;
-		case MSDK_SCENARIO_ID_CUSTOM5:
-			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
-			= (imgsensor_info.custom5.framelength << 16)
-				+ imgsensor_info.custom5.linelength;
-			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 		case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 		default:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
@@ -2065,11 +1868,11 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 			break;
 		}
 		break;
+	//N17 code for HQ-306773 by wuzhenyue at 2023/07/11 start
 	case SENSOR_FEATURE_GET_OFFSET_TO_START_OF_EXPOSURE: 
-//O7 code for HQ-443137, by p-chenxiaoyong1, 20250113, start
-		*(MUINT32 *)(uintptr_t)(*(feature_data + 1)) = 1000000;
-//O7 code for HQ-443137, by p-chenxiaoyong1, 20250113, end
+		*(MUINT32 *)(uintptr_t)(*(feature_data + 1)) = 1387000;
 		break;
+	//N17 code for HQ-306773 by wuzhenyue at 2023/07/11 end
 	case SENSOR_FEATURE_GET_PERIOD:
 		*feature_return_para_16++ = imgsensor.line_length;
 		*feature_return_para_16 = imgsensor.frame_length;
@@ -2194,26 +1997,20 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 			(void *)&imgsensor_winsize_info[5],
 			sizeof(struct SENSOR_WINSIZE_INFO_STRUCT));
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
 			memcpy((void *)wininfo,
 			(void *)&imgsensor_winsize_info[6],
 			sizeof(struct SENSOR_WINSIZE_INFO_STRUCT));
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
 			memcpy((void *)wininfo,
 			(void *)&imgsensor_winsize_info[7],
 			sizeof(struct SENSOR_WINSIZE_INFO_STRUCT));
 			break;
-		case MSDK_SCENARIO_ID_CUSTOM4:
-			memcpy((void *)wininfo,
-			(void *)&imgsensor_winsize_info[8],
-			sizeof(struct SENSOR_WINSIZE_INFO_STRUCT));
-			break;
-		case MSDK_SCENARIO_ID_CUSTOM5:
-			memcpy((void *)wininfo,
-			(void *)&imgsensor_winsize_info[9],
-			sizeof(struct SENSOR_WINSIZE_INFO_STRUCT));
-			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 		case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 		default:
 			memcpy((void *)wininfo,
@@ -2222,6 +2019,7 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 			break;
 		}
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/10 start
 	case SENSOR_FEATURE_GET_PDAF_INFO:
 		LOG_INF("SENSOR_FEATURE_GET_PDAF_INFO scenarioId:%d\n",
 			(UINT16) *feature_data);
@@ -2233,21 +2031,14 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		case MSDK_SCENARIO_ID_CUSTOM1:
 			memcpy((void *)PDAFinfo, (void *)&imgsensor_pd_info_binning, sizeof(struct SET_PD_BLOCK_INFO_T));
 			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
 			memcpy((void *)PDAFinfo, (void *)&imgsensor_pd_info_isz, sizeof(struct SET_PD_BLOCK_INFO_T));
 			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 		case MSDK_SCENARIO_ID_VIDEO_PREVIEW:  //4000*2252
-		case MSDK_SCENARIO_ID_CUSTOM4:  //4000*2252 60fps
 			memcpy((void *)PDAFinfo, (void *)&imgsensor_pd_info_binning_video, sizeof(struct SET_PD_BLOCK_INFO_T));
 			break;
-		//O7 code for HQ-404434 by wuzhenyue at 2024-08-09 start
-		case MSDK_SCENARIO_ID_CUSTOM5:
-		//O7 code for HQ-413899 by wuzhenyue at 2024-09-09 start
-		case MSDK_SCENARIO_ID_HIGH_SPEED_VIDEO:
-		//O7 code for HQ-413899 by wuzhenyue at 2024-09-09 end
-			memcpy((void *)PDAFinfo, (void *)&imgsensor_pd_info_binning_dual, sizeof(struct SET_PD_BLOCK_INFO_T));
-			break;
-		//O7 code for HQ-404434 by wuzhenyue at 2024-08-09 end
 		default:
 			break;
 		}
@@ -2258,22 +2049,25 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 		case MSDK_SCENARIO_ID_VIDEO_PREVIEW:
 		case MSDK_SCENARIO_ID_SLIM_VIDEO:
-		case MSDK_SCENARIO_ID_CUSTOM1:
+                case MSDK_SCENARIO_ID_CUSTOM1:
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
-		case MSDK_SCENARIO_ID_CUSTOM4:
-		case MSDK_SCENARIO_ID_CUSTOM5:
-		//O7 code for HQ-413899 by wuzhenyue at 2024-09-09 start
-		case MSDK_SCENARIO_ID_HIGH_SPEED_VIDEO:
-		//O7 code for HQ-413899 by wuzhenyue at 2024-09-09 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 			*(MUINT32 *)(uintptr_t)(*(feature_data+1)) = 1;
 			break;
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 start */
 		case MSDK_SCENARIO_ID_CAMERA_CAPTURE_JPEG:
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 end */
+		case MSDK_SCENARIO_ID_HIGH_SPEED_VIDEO:
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
 		default:
 			*(MUINT32 *)(uintptr_t)(*(feature_data+1)) = 0;
 			break;
 		}
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/10 end
 	case SENSOR_FEATURE_GET_PDAF_REG_SETTING:
 		LOG_INF("SENSOR_FEATURE_GET_PDAF_REG_SETTING %d", (*feature_para_len));
 		s5khm6_get_pdaf_reg_setting((*feature_para_len) / sizeof(UINT32), feature_data_16);
@@ -2316,9 +2110,14 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		break;
 	case SENSOR_FEATURE_GET_BINNING_TYPE:
 		switch (*(feature_data + 1)) {
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 start */
 		case MSDK_SCENARIO_ID_CAMERA_CAPTURE_JPEG:
+/* N17 code for HQ-HQ-308731 by wangqiang at 2023/07/25 end */
 		case MSDK_SCENARIO_ID_CUSTOM2:
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 			*feature_return_para_32 = 1000; //remosaic full size
 			break;
 		case MSDK_SCENARIO_ID_VIDEO_PREVIEW:
@@ -2326,12 +2125,11 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		case MSDK_SCENARIO_ID_SLIM_VIDEO:
 		case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 		case MSDK_SCENARIO_ID_CUSTOM1:
-		case MSDK_SCENARIO_ID_CUSTOM4:
-		case MSDK_SCENARIO_ID_CUSTOM5:
 		default:
 			*feature_return_para_32 = 1250; /*BINNING_AVERAGED*/
 			break;
 		}
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
 		LOG_INF("SENSOR_FEATURE_GET_BINNING_TYPE AE_binning_type:%d,\n",
 			*feature_return_para_32);
 		*feature_para_len = 4;
@@ -2360,23 +2158,18 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 				= imgsensor_info.custom1.mipi_pixel_rate;
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 				= imgsensor_info.custom2.mipi_pixel_rate;
 			break;
+//N17 code for HQ-293325 by jixinji at 2023/05/11 end
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		case MSDK_SCENARIO_ID_CUSTOM3:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
 				= imgsensor_info.custom3.mipi_pixel_rate;
 			break;
-		case MSDK_SCENARIO_ID_CUSTOM4:
-			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
-				= imgsensor_info.custom4.mipi_pixel_rate;
-			break;
-		case MSDK_SCENARIO_ID_CUSTOM5:
-			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
-				= imgsensor_info.custom5.mipi_pixel_rate;
-			break;
-
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 		case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
 		default:
 			*(MUINT32 *)(uintptr_t)(*(feature_data + 1))
@@ -2385,6 +2178,7 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		}
 	}
 		break;
+//N17 code for HQ-293325 by jixinji at 2023/05/10 start
 	case SENSOR_FEATURE_GET_VC_INFO:
 		pvcinfo =
 		 (struct SENSOR_VC_INFO_STRUCT *)(uintptr_t)(*(feature_data+1));
@@ -2393,24 +2187,23 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		case MSDK_SCENARIO_ID_CAMERA_CAPTURE_JPEG:
 		case MSDK_SCENARIO_ID_SLIM_VIDEO:
 		case MSDK_SCENARIO_ID_CUSTOM1:
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
 		case MSDK_SCENARIO_ID_CUSTOM2:
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
 			memcpy((void *)pvcinfo, (void *)&SENSOR_VC_INFO[0],	sizeof(struct SENSOR_VC_INFO_STRUCT));
 			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 			case MSDK_SCENARIO_ID_CUSTOM3:
 			memcpy((void *)pvcinfo, (void *)&SENSOR_VC_INFO[5],	sizeof(struct SENSOR_VC_INFO_STRUCT));
 			break;
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
+		case MSDK_SCENARIO_ID_HIGH_SPEED_VIDEO:
+			memcpy((void *)pvcinfo, (void *)&SENSOR_VC_INFO[4],	sizeof(struct SENSOR_VC_INFO_STRUCT));
+			break;
 		case MSDK_SCENARIO_ID_VIDEO_PREVIEW:
-		case MSDK_SCENARIO_ID_CUSTOM4:
 			memcpy((void *)pvcinfo, (void *)&SENSOR_VC_INFO[1],	sizeof(struct SENSOR_VC_INFO_STRUCT));
 			break;
-		//O7 code for HQ-404434 by wuzhenyue at 2024-08-09 start
-		case MSDK_SCENARIO_ID_CUSTOM5:
-		//O7 code for HQ-413899 by wuzhenyue at 2024-09-09 start
-		case MSDK_SCENARIO_ID_HIGH_SPEED_VIDEO:
-		//O7 code for HQ-413899 by wuzhenyue at 2024-09-09 end
-			memcpy((void *)pvcinfo, (void *)&SENSOR_VC_INFO[6],	sizeof(struct SENSOR_VC_INFO_STRUCT));
-			break;
-		//O7 code for HQ-404434 by wuzhenyue at 2024-08-09 end
+//N17 code for HQ-293325 by jixinji at 2023/05/10 end
 		default:
 			LOG_INF("error: get wrong vc_INFO id = %d",	*feature_data_32);
 			break;
@@ -2426,10 +2219,14 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 		break;
 	case SENSOR_FEATURE_SET_AWB_GAIN:
 		/* modify to separate 3hdr and remosaic */
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 start
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 start
 		if ( (imgsensor.sensor_mode == IMGSENSOR_MODE_CUSTOM2) ||
                      (imgsensor.sensor_mode == IMGSENSOR_MODE_CUSTOM3) ) {
+//N17 code for HQ-310269 by wangqiang at 2023/08/02 end
 			/*write AWB gain to sensor*/
 			feedback_awbgain(pSetSensorAWB);
+//N17 code for HQ-293325 by wangqiang at 2023/05/29 end
 		} else {
 			s5khm6_awb_gain((struct SET_SENSOR_AWB_GAIN *) feature_para);
 		}
@@ -2437,68 +2234,6 @@ static kal_uint32 feature_control(MSDK_SENSOR_FEATURE_ENUM feature_id,
 	case SENSOR_FEATURE_SET_LSC_TBL:
 		LOG_INF("SENSOR_FEATURE_SET_LSC_TBL");
 		break;
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 start
-#ifdef FPT_SEAMLESS_SUPPORT
-	case SENSOR_FEATURE_SEAMLESS_SWITCH:
-#if 0
-		kal_uint32 fpsHynix, TimeHynix;
-
-		switch (*feature_data) {
-		  case MSDK_SCENARIO_ID_CUSTOM3:
-		    fpsHynix = (kal_uint32)imgsensor_info.custom3.pclk/imgsensor.frame_length/imgsensor_info.custom3.linelength;
-		    TimeHynix = 1000/fpsHynix;
-		    mdelay(TimeHynix);
-		  break;
-		  case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
-		    fpsHynix = (kal_uint32)imgsensor_info.pre.pclk/imgsensor.frame_length/imgsensor_info.pre.linelength;
-		    TimeHynix = 1000/fpsHynix;
-		    mdelay(TimeHynix*2);
-		  break;
-		  default:
-		  break;
-		}
-#endif
-		if ((feature_data + 1) != NULL)
-			pAeCtrls = (MUINT32 *)((uintptr_t)(*(feature_data + 1)));
-		else
-			LOG_INF("warning! no ae_ctrl input");
-
-		if (feature_data == NULL) {
-			LOG_INF("error! input scenario is null!");
-			return ERROR_INVALID_SCENARIO_ID;
-		}
-
-		LOG_INF("call SENSOR_FEATURE_SEAMLESS_SWITCH");
-		seamless_switch((*feature_data), pAeCtrls);
-		break;
-	case SENSOR_FEATURE_GET_SEAMLESS_SCENARIOS:
-		if ((feature_data + 1) != NULL)
-			pScenarios = (MUINT32 *)((uintptr_t)(*(feature_data + 1)));
-		else
-			return ERROR_INVALID_SCENARIO_ID;
-
-		switch (*feature_data) {
-			case MSDK_SCENARIO_ID_CAMERA_PREVIEW:
-				*pScenarios = MSDK_SCENARIO_ID_CUSTOM3;
-				break;
-			case MSDK_SCENARIO_ID_CUSTOM2:
-			case MSDK_SCENARIO_ID_CUSTOM3:
-				*pScenarios = MSDK_SCENARIO_ID_CAMERA_PREVIEW;
-				break;
-			default:
-				*pScenarios = 0xff;
-				break;
-		}
-
-		LOG_INF("call SENSOR_FEATURE_GET_SEAMLESS_SCENARIOS scenario_id:%llu pScenarios:%d\n", *feature_data, *pScenarios);
-		break;
-/*
-	case SENSOR_FEATURE_SET_SEAMLESS_EXTEND_FRAME_LENGTH:
-		extend_frame_length((MUINT32) *feature_data);
-	break;
-*/
-#endif
-//O7 code for HQ-390090 by wuzhenyue at 2024-07-12 end
 	default:
 		break;
 	}

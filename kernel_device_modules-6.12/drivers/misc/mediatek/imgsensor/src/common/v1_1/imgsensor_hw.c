@@ -21,7 +21,9 @@ char * const imgsensor_hw_pin_names[] = {
 	"vcama1",
 	"vcamaf",
 	"vcamd",
+/* N17 code for HQ-293325 by miaozhongshu at 2023/04/21 start */
 	"vcamd1",
+/* N17 code for HQ-293325 by miaozhongshu at 2023/04/21 end */
 	"vcamio",
 	"vcama1_gpio",
 	"mipi_switch_en",
@@ -33,22 +35,14 @@ char * const imgsensor_hw_pin_names[] = {
 char * const imgsensor_hw_id_names[] = {
 	"mclk",
 	"regulator",
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 start */
 	"gpio",
-#if defined(CONFIG_CUSTOM_SMARTLDO)
-	"smartldo",
-#endif
+	"smatrldo",
+/* N17 code for HQ-293742 by miaozhongshu at 2023/05/08 end */
 };
 char * const imgsensor_prj_names[] = {
 	"tb8781p2_64"
 };
-
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 start
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-unsigned int iovdd_cnt = 0;
-unsigned int avdd_cnt = 0;
-#endif
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 end
-
 enum IMGSENSOR_RETURN imgsensor_hw_init(struct IMGSENSOR_HW *phw)
 {
 	struct IMGSENSOR_HW_SENSOR_POWER      *psensor_pwr;
@@ -95,15 +89,8 @@ enum IMGSENSOR_RETURN imgsensor_hw_init(struct IMGSENSOR_HW *phw)
 		/* i2c_dev */
 		switch (i) {
 		case IMGSENSOR_SENSOR_IDX_MAIN2:
-			{
-				if (IS_MT6877(phw->g_platform_id) ||
-					IS_MT6833(phw->g_platform_id) ||
-					IS_MT6781(phw->g_platform_id) ||
-					IS_MT6779(phw->g_platform_id))
-					pcust_pwr_cfg->i2c_dev = IMGSENSOR_I2C_DEV_1;
-				else
-					pcust_pwr_cfg->i2c_dev = IMGSENSOR_I2C_DEV_2;
-			}
+			/* gold's main2 is on I2C 2 (N17 HQ-293329) */
+			pcust_pwr_cfg->i2c_dev = IMGSENSOR_I2C_DEV_2;
 			break;
 		case IMGSENSOR_SENSOR_IDX_SUB2:
 			{
@@ -124,6 +111,7 @@ enum IMGSENSOR_RETURN imgsensor_hw_init(struct IMGSENSOR_HW *phw)
 				else if (IS_MT6893(phw->g_platform_id) ||
 					IS_MT6885(phw->g_platform_id) ||
 					IS_MT6873(phw->g_platform_id) ||
+					IS_MT6781(phw->g_platform_id) ||
 					IS_MT6855(phw->g_platform_id))
 					pcust_pwr_cfg->i2c_dev = IMGSENSOR_I2C_DEV_4;
 				else
@@ -294,25 +282,12 @@ static enum IMGSENSOR_RETURN imgsensor_hw_power_sequence(
 					pdev = phw->pdev[pwr_id_index_unit];
 
 					if (__ratelimit(&ratelimit))
-						pr_info(
+						PK_DBG(
 						"sensor_idx %d, ppwr_info->pin %d, ppwr_info->pin_state_on %d, delay %u",
 						sensor_idx,
 						ppwr_info->pin,
 						ppwr_info->pin_state_on,
 						ppwr_info->pin_on_delay);
-
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 start
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-					if(ppwr_info->pin == IMGSENSOR_HW_PIN_DOVDD){
-						iovdd_cnt = iovdd_cnt | 1<<sensor_idx;
-						pr_info(" sensor_idx =%d sensor powerOn pin =IOVDD iovdd_cnt=%d",sensor_idx, iovdd_cnt);
-					}
-					if(ppwr_info->pin == IMGSENSOR_HW_PIN_AVDD && sensor_idx != 0){
-						avdd_cnt = avdd_cnt | 1<<sensor_idx;
-						pr_info(" sensor_idx =%d sensor powerOn pin =AVDD avdd_cnt=%d",sensor_idx, avdd_cnt);
-					}
-#endif
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 end
 
 					if (pdev->set != NULL)
 						pdev->set(
@@ -344,52 +319,14 @@ static enum IMGSENSOR_RETURN imgsensor_hw_power_sequence(
 					pdev = phw->pdev[pwr_id_index_unit];
 
 					if (__ratelimit(&ratelimit))
-						pr_info(
+						PK_DBG(
 						"sensor_idx %d, ppwr_info->pin %d, ppwr_info->pin_state_off %d, delay %u",
 						sensor_idx,
 						ppwr_info->pin,
 						ppwr_info->pin_state_off,
 						ppwr_info->pin_on_delay);
 
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 start
-#if IS_ENABLED(CONFIG_BUILD_TARGET_TANZANITE)
-					if(ppwr_info->pin == IMGSENSOR_HW_PIN_DOVDD){
-						iovdd_cnt = iovdd_cnt & (~(1<<sensor_idx));
-						pr_info(" sensor_idx=%d sensor powerOff pin =IOVDD iovdd_cnt=%d", sensor_idx,iovdd_cnt);
-						if(iovdd_cnt == 0){
-							pr_info("IOVDD down!!");
-							if (pdev->set != NULL)
-								pdev->set(
-									pdev->pinstance,
-									sensor_idx,
-									ppwr_info->pin,
-									ppwr_info->pin_state_off);
-						}
-						else{
-							pr_info("other senor is online,not set IOVDD to OFF");
-						}
-					}
-					else if(ppwr_info->pin == IMGSENSOR_HW_PIN_AVDD && sensor_idx != 0){
-						avdd_cnt = avdd_cnt & (~(1<<sensor_idx));
-						pr_info(" sensor_idx=%d sensor powerOff pin =AVDD avdd_cnt=%d", sensor_idx,avdd_cnt);
-						if(avdd_cnt == 0){
-							pr_info("AVDD down!!");
-							if (pdev->set != NULL)
-								pdev->set(
-									pdev->pinstance,
-									sensor_idx,
-									ppwr_info->pin,
-									ppwr_info->pin_state_off);
-						}
-						else{
-							pr_info("other senor is online,not set AVDD to OFF");
-						}
-					}
-					else if (pdev->set != NULL)
-#else
 					if (pdev->set != NULL)
-#endif
-//O7 code for HQ-421602 by p-chenxiaoyong1 at 2024-10-08 end
 						pdev->set(
 							pdev->pinstance,
 							sensor_idx,
@@ -415,7 +352,7 @@ enum IMGSENSOR_RETURN imgsensor_hw_power(
 	char *curr_sensor_name = psensor->inst.psensor_list->name;
 	char str_index[LENGTH_FOR_SNPRINTF];
 
-	pr_info("sensor_idx %d, power %d curr_sensor_name %s, enable list %s\n",
+	PK_DBG("sensor_idx %d, power %d curr_sensor_name %s, enable list %s\n",
 		sensor_idx,
 		pwr_status,
 		curr_sensor_name,
@@ -433,7 +370,7 @@ enum IMGSENSOR_RETURN imgsensor_hw_power(
 		ret = IMGSENSOR_RETURN_ERROR;
 		return ret;
 	}
-	if (IS_MT6873(phw->g_platform_id) || IS_MT6853(phw->g_platform_id))
+	if (IS_MT6873(phw->g_platform_id))
 		imgsensor_hw_power_sequence(
 				phw,
 				sensor_idx,

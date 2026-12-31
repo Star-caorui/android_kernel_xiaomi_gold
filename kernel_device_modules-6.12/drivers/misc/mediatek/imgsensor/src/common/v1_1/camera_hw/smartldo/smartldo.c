@@ -67,17 +67,18 @@ typedef struct wl2866_ldo_pin_map {
 } wl2866_ldo_pin_map_t;
 
 wl2866_ldo_pin_map_t wl2866_ldo_pin_map[] = {
-	{ IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD1},//2.8 ok
-	{ IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD1},//1.0 1.1 V ok
+	{ IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD1},//2.2V 2.8
+	{ IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD1},//1.0 1.1 V
+	{ IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_DVDD1, WL2866_LDO_DVDD1},//1.2V
 
-	{ IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD2},//2.8V ok
-	{ IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD2},//1.2V  ok
+	{ IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD2},//2.8V
+	{ IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD2},//1.2V
 
-	{ IMGSENSOR_SENSOR_IDX_MAIN2, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD2},//2.8V  ULTRA Depth ok
-	{ IMGSENSOR_SENSOR_IDX_MAIN2, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD2},//1.2V ULTRA  this?
+	{ IMGSENSOR_SENSOR_IDX_MAIN2, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD2},//2.8V  ULTRA Depth
+	{ IMGSENSOR_SENSOR_IDX_MAIN2, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD2},//1.2V ULTRA
 
-	{ IMGSENSOR_SENSOR_IDX_SUB2, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD2},//2.8V Depth ok
-	{ IMGSENSOR_SENSOR_IDX_SUB2, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD2},//2.8V Marco or this?
+	{ IMGSENSOR_SENSOR_IDX_SUB2, IMGSENSOR_HW_PIN_AVDD, WL2866_LDO_AVDD2},//2.8V Depth
+	{ IMGSENSOR_SENSOR_IDX_SUB2, IMGSENSOR_HW_PIN_DVDD, WL2866_LDO_DVDD2},//2.8V Marco
 };
 
 typedef struct {
@@ -85,21 +86,18 @@ typedef struct {
 	uint32_t votage;
 } wl2866_ldo_votage_map_t;
 
-/*N6 code for HQ-306051 by huabinchen at 20230710 start*/
 wl2866_ldo_votage_map_t wl2866_ldo_avdd_votage_map[] = {
-	{ IMGSENSOR_HW_PIN_STATE_LEVEL_2200, 0x50},//2.2V
-	{ IMGSENSOR_HW_PIN_STATE_LEVEL_2800, 0x80},//2.8V
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_0, 0x00},//1.2V
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_2500, 0x50},//2.2V  2.2007
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_2800, 0x80},//2.8V  2.7980
 
 };
-/*N6 code for HQ-306051 by huabinchen at 20230710 end*/
 
 wl2866_ldo_votage_map_t wl2866_ldo_dvdd_votage_map[] = {
-
-	{ IMGSENSOR_HW_PIN_STATE_LEVEL_900, 0x32},// 0.900V
-/*N6 code for  HQ-308044 by hudongjiao at 20230718 start*/
-	{ IMGSENSOR_HW_PIN_STATE_LEVEL_1100, 0x54},// 1.1V
-/*N6 code for  HQ-308044 by hudongjiao at 20230718 end*/
-	{ IMGSENSOR_HW_PIN_STATE_LEVEL_1200, 0x64},//1.2V
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_0, 0x00},//0.6V
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_1000, 0x42},// 0.996V  0.995
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_1100, 0x53},//1.098V   1.0962
+	{ IMGSENSOR_HW_PIN_STATE_LEVEL_1200, 0x64},//1.2V        1.1985
 
 };
 
@@ -182,18 +180,17 @@ static enum IMGSENSOR_RETURN smartldo_set(
 {
 	cam_cell_id_t ldo_id = WL2866_LDO_NUM;
 	uint32_t value = 0;
-	uint32_t discharge_value=0;
 	bool enable = false;
 	enum IMGSENSOR_RETURN ret = IMGSENSOR_RETURN_ERROR;
 
-/*N6 code for HQ-306051 by huabinchen at 20230710 start*/
+
 	if (pin > IMGSENSOR_HW_PIN_DOVDD   ||
 	    pin < IMGSENSOR_HW_PIN_AVDD    ||
 	    pin_state < IMGSENSOR_HW_PIN_STATE_LEVEL_0 ||
-	    pin_state > IMGSENSOR_HW_PIN_STATE_LEVEL_2200 ||
+	    pin_state > IMGSENSOR_HW_PIN_STATE_LEVEL_HIGH ||
 	    sensor_idx < 0)
 		return ret;
-/*N6 code for HQ-306051 by huabinchen at 20230710 end*/
+
 	if (wl2866_data == NULL || wl2866_data->client == NULL)
 		return ret;
 	//mutex
@@ -216,9 +213,6 @@ static enum IMGSENSOR_RETURN smartldo_set(
 		} else
 			printk("%s: votage value = 0x%xH", __func__, value);
 	}
-	 i2c_smbus_write_byte_data(wl2866_data->client, 0x02, 0x8F);
-	 discharge_value = i2c_smbus_read_byte_data(wl2866_data->client, 0x02);
-	 printk("discharge_value = 0x%02x",discharge_value);
 	if (cam_smart_ldo_wl2866_control(sensor_idx, ldo_id, value, enable) == 0)
 		ret = IMGSENSOR_RETURN_SUCCESS;
 
@@ -246,7 +240,7 @@ enum IMGSENSOR_RETURN imgsensor_hw_smartldo_open(
 	return IMGSENSOR_RETURN_SUCCESS;
 }
 
-
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 start */
 //static uint16_t s_enable_reg_state = 0;
 static int wl2866_ldo_enable(uint16_t ldo_id, bool enable)
 {
@@ -264,8 +258,7 @@ static int wl2866_ldo_enable(uint16_t ldo_id, bool enable)
 	printk("%s: need to set enable value = %d\n", __func__, val);
 	ret = i2c_smbus_write_byte_data(wl2866_data->client, WL2866_LDO_EN_REG, val);
 	if (ret == 0) {
-		val = i2c_smbus_read_byte_data(wl2866_data->client, WL2866_LDO_EN_REG);
-		printk("%s: read enable value = %d\n", __func__, val);
+		printk("%s: read enable value = %d success\n", __func__, val);
 	}
 	return ret;
 }
@@ -280,12 +273,11 @@ static int wl2866_ldo_set_value(cam_cell_id_t ldo_id, uint32_t value)
 	printk("%s: need to write lod_id = %d, value = %d", __func__, ldo_id, value);
 	ret = i2c_smbus_write_byte_data(wl2866_data->client, wl2866_map[ldo_id].reg_addr, value);
 	if (ret == 0) {
-		value = i2c_smbus_read_byte_data(wl2866_data->client, wl2866_map[ldo_id].reg_addr);
-		printk("%s: read ldo_id =%d register value = %d\n", __func__, value, wl2866_map[ldo_id].reg_addr);
+		printk("%s: read ldo_id =%d register value = %d success\n", __func__,ldo_id, value);
 	}
 	return ret;
 }
-
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 end */
 static int cam_smart_ldo_wl2866_control(enum IMGSENSOR_SENSOR_IDX sensor_idx, cam_cell_id_t ldo_id, uint32_t value, bool enable)
 {
 	int ret = 0;
@@ -408,7 +400,9 @@ static int wl2866_probe(struct i2c_client *client)
 {
 	struct i2c_adapter *adapter = client->adapter;
 	int i = 0, value = 0, ret = 0;
-
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 start */
+	uint32_t discharge_value=0;
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 end */
 #ifdef LDO_CAMERA_DEBUG
 	struct proc_dir_entry *ldo_status = NULL;
 #endif
@@ -459,17 +453,11 @@ static int wl2866_probe(struct i2c_client *client)
 		goto free_mem;
 	}
 #endif
-
-	/*ret = smartldo_set(NULL, IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_DVDD, IMGSENSOR_HW_PIN_STATE_LEVEL_900);
-	printk("%s: set IMGSENSOR_SENSOR_IDX_MAIN IMGSENSOR_HW_PIN_DVDD IMGSENSOR_HW_PIN_STATE_LEVEL_900 ret = %d\n", __func__,ret);
-	ret = smartldo_set(NULL, IMGSENSOR_SENSOR_IDX_MAIN, IMGSENSOR_HW_PIN_AVDD, 0);
-	printk("%s: set IMGSENSOR_SENSOR_IDX_MAIN IMGSENSOR_HW_PIN_AVDD IMGSENSOR_HW_PIN_STATE_LEVEL_2800 ret = %d\n", __func__,ret);
-	ret = smartldo_set(NULL, IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_AVDD, 0);
-	printk("%s: set IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_AVDD, IMGSENSOR_HW_PIN_STATE_LEVEL_2800 ret = %d\n", __func__,ret);
-	ret = smartldo_set(NULL, IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_DVDD, 0);
-	printk("%s: set IMGSENSOR_SENSOR_IDX_SUB, IMGSENSOR_HW_PIN_DVDD, IMGSENSOR_HW_PIN_STATE_LEVEL_1200 ret = %d\n", __func__,ret);
-	*/
-
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 start */
+	 i2c_smbus_write_byte_data(wl2866_data->client, 0x02, 0x8F);
+	 discharge_value = i2c_smbus_read_byte_data(wl2866_data->client, 0x02);
+	 printk("discharge_value = 0x%02x",discharge_value);
+/* N17 code for HQ-293325 by miaozhongshu at 2023/05/30 end */
 	return 0;
 free_mem:
 	if (wl2866_data) {
