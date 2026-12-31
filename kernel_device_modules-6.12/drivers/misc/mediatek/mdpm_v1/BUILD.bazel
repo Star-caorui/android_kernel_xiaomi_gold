@@ -1,0 +1,40 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+define_mgk_ddk_ko(
+    name = "mtk_mdpm_v1",
+    srcs = [],
+    conditional_srcs = {
+        "CONFIG_MTK_PLAT_POWER_6833": {
+            True: [
+                "mtk_mdpm_common_v2.c",
+                "mtk_mdpm_platform_6833.c",
+            ],
+        },
+    },
+    hdrs = glob(["**/*.h"]),
+    includes = [".", "inc"],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/pbm:pbm_headers".format(kernel_version),
+    ],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mdpm_v1/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/pbm",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/spm",
+    ],
+)
