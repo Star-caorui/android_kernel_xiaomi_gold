@@ -125,7 +125,7 @@ static void handle_pd_rdy_attach(struct mtk_ctd_info *mci, int idx,
 		return;
 	}
 
-	usb_comm = tcpm_is_comm_capable(mci->tcpc[idx]);
+	usb_comm = tcpm_inquire_usb_comm(mci->tcpc[idx]);
 	memset(&cap, 0, sizeof(cap));
 	tcpm_get_remote_power_cap(mci->tcpc[idx], &cap);
 	watt = cap.max_mv[0] * cap.ma[0];
