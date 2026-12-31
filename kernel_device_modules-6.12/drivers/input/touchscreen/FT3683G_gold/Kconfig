@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config TOUCHSCREEN_FT3683G_GOLD
+	tristate "Focaltech FT3683G touchscreen for gold"
+	default n
+	help
+	  Say Y or M here if you have the Focaltech FT3683G touch panel on gold.
