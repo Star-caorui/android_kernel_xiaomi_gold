@@ -250,7 +250,13 @@ static bool mtk_thermal_should_bind(struct thermal_zone_device *tz,
 				   struct thermal_cooling_device *cdev,
 				   struct cooling_spec *c)
 {
-	return true;
+	int i, index = tsallts_get_index(tz);
+	const char *binds[10];
+
+	for (i = 0; i < 10; i++)
+		binds[i] = g_tsData[index].bind[i];
+
+	return mtk_thermal_bind_match(tz, trip, cdev, binds, ARRAY_SIZE(binds));
 }
 
 /* bind callback functions to thermalzone */
