@@ -1,4 +1,5 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 load("@mgk_info//:kernel_version.bzl", "kernel_version")
 
@@ -55,25 +56,27 @@ define_mgk_ddk_ko(
 	includes = [".", "inc", "hif", "port", "fsm", "udc", "udc/udc_lib_inc"],
 	ko_deps = [
 		"//kernel_device_modules-{}/drivers/clk/mediatek:clk-common".format(kernel_version),
-		"//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mediatek-drm".format(kernel_version),
+		("//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2/v1:mediatek_drm_v1".format(kernel_version) if "gold.config" in DEFCONFIG_OVERLAYS else "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mediatek-drm".format(kernel_version)),
 		"//kernel_device_modules-{}/drivers/memory/mediatek:emi".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/memory/mediatek:emi-mpu".format(kernel_version),
-		"//kernel_device_modules-{}/drivers/memory/mediatek:smpu".format(kernel_version),
+		("//kernel_device_modules-{}/drivers/memory/mediatek:emi-dummy".format(kernel_version) if "gold.config" in DEFCONFIG_OVERLAYS else "//kernel_device_modules-{}/drivers/memory/mediatek:smpu".format(kernel_version)),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/ccci_util:ccci_util_lib".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/ccmni:ccmni".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/conn_md:conn_md_drv".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_auxadc".format(kernel_version),
-		"//kernel_device_modules-{}/drivers/misc/mediatek/mdpm:mtk_mdpm".format(kernel_version),
+		("//kernel_device_modules-{}/drivers/misc/mediatek/mdpm_v1:mtk_mdpm_v1" if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else "//kernel_device_modules-{}/drivers/misc/mediatek/mdpm:mtk_mdpm").format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/pbm:mtk_pbm".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
-		"//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
-		"//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common-legacy".format(kernel_version),
+		("//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common" if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else "//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common-legacy").format(kernel_version),
 		"//kernel_device_modules-{}/drivers/spmi:spmi-mtk-pmif".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/ufs:ufs-mediatek-dbg".format(kernel_version),
-	],
+	] + ([] if ("mt6833_overlay.config" in DEFCONFIG_OVERLAYS or "gold.config" in DEFCONFIG_OVERLAYS) else [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
+	]),
 	header_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/slbc:headers".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/ccmni:ccmni_header".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/eccci/fsm:ccci_fsm_header".format(kernel_version),
 		"//kernel_device_modules-{}/drivers/misc/mediatek/eccci/hif:ccci_hif_header".format(kernel_version),

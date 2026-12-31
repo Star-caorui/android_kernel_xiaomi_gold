@@ -75,7 +75,7 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/misc/mediatek/qos:mtk_qos".format(kernel_version),
     ] + ([
         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2_legacy:mtk_gpufreq_wrapper_legacy".format(kernel_version),
-    ] if "entry_level.config" in DEFCONFIG_OVERLAYS else [
+    ] if ("entry_level.config" in DEFCONFIG_OVERLAYS or "mt6833_overlay.config" in DEFCONFIG_OVERLAYS) else [
         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:mtk_gpufreq_wrapper".format(kernel_version),
     ]),
     out = "mtk_gpu_qos.ko",

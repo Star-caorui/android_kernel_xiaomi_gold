@@ -35,6 +35,7 @@ PLATFORMS = [
     "mt6858",
     "mt6855",
     "mt6789",
+    "mt6833",
     "mt6878",
     "mt6895",
 ]
@@ -93,7 +94,7 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/iommu:iommu_debug".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/vcp/rv_v2:vcp_status_v2".format(kernel_version),
-        "//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common-legacy".format(kernel_version),
+        ("//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common" if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else "//kernel_device_modules-{}/drivers/soc/mediatek/devapc:device-apc-common-legacy").format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/mmp/src:mmprofile".format(kernel_version),
     ],
@@ -110,7 +111,7 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/iommu:iommu_public_headers".format(kernel_version),
     ] +
     (["//kernel_device_modules-{}/drivers/misc/mediatek/vcp/rv:vcp_feature_headers".format(kernel_version),]
-     if "entry_level.config" not in DEFCONFIG_OVERLAYS else []),
+     if "entry_level.config" not in DEFCONFIG_OVERLAYS and "mt6833_overlay.config" not in DEFCONFIG_OVERLAYS else []),
     local_defines = ["CMDQ_SECURE_MTEE_SUPPORT", "CMDQ_SECURE_SUPPORT", "CMDQ_SECURE_CPR_SUPPORT", "CMDQ_DCACHE_INVAL", "CONFIG_CMDQ_MMPROFILE_SUPPORT"],
 )
 

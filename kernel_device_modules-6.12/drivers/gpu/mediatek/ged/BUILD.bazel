@@ -97,17 +97,20 @@ define_mgk_ddk_ko(
         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2_legacy:gpufreq_public_headers".format(kernel_version),
     ],
     ko_deps = [
-        "//kernel_device_modules-{}/drivers/thermal/mediatek:thermal_interface".format(kernel_version),
         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpu_bm:mtk_gpu_qos".format(kernel_version),
         "//kernel_device_modules-{}/drivers/gpu/mediatek/hal:mtk_gpu_hal".format(kernel_version),
-        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:mtk_gpueb".format(kernel_version),
-        "//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v3:sspm_v3".format(kernel_version),
-        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mediatek-drm".format(kernel_version),
+        ("//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2/v1:mediatek_drm_v1".format(kernel_version) if "gold.config" in DEFCONFIG_OVERLAYS else "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mediatek-drm".format(kernel_version)),
         "//kernel_device_modules-{}/drivers/dma-buf/heaps:system_heap".format(kernel_version),
         "//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
     ] + ([
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v2:sspm".format(kernel_version),
+    ] if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/thermal/mediatek:thermal_interface".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:mtk_gpueb".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v3:sspm_v3".format(kernel_version),
+    ]) + ([
         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2_legacy:mtk_gpufreq_wrapper_legacy".format(kernel_version),
-    ] if "entry_level.config" in DEFCONFIG_OVERLAYS else [
+    ] if ("entry_level.config" in DEFCONFIG_OVERLAYS or "mt6833_overlay.config" in DEFCONFIG_OVERLAYS) else [
         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:mtk_gpufreq_wrapper".format(kernel_version),
     ]),
     hdrs = [
