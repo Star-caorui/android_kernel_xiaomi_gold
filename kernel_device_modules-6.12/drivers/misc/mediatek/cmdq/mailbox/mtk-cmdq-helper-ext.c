@@ -73,14 +73,10 @@ struct cmdq_sec_helper_fp *cmdq_sec_helper;
 #endif
 #define CMDQ_MBOX_BUF_LIMIT	16 /* default limit count */
 
-/* sleep for 312 tick, which around 12us */
-/* O7 code for HQ-405328 by p-wujiaming1 at 2024/09/05 start */
-#ifdef CONFIG_BUILD_TARGET_TANZANITE
-#define CMDQ_POLL_TICK			26
-#else
-#define CMDQ_POLL_TICK			312
-#endif
-/* O7 code for HQ-405328 by p-wujiaming1 at 2024/09/05 end */
+/* sleep for 312 tick, which around 12us; gold polls every 55 ticks
+ * (about 2us), as its own tree (HQ-298851) does
+ */
+#define CMDQ_POLL_TICK			55
 /* sleep for 8 bit, which around 9.85us */
 #define CMDQ_POLL_SLEEP			0x8
 
