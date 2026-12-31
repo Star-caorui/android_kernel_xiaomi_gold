@@ -20,7 +20,6 @@
 #include <linux/usb/role.h>
 #include <linux/workqueue.h>
 #include <linux/proc_fs.h>
-#include <linux/delay.h>
 
 #include "extcon-mtk-usb.h"
 
@@ -179,10 +178,10 @@ static int mtk_usb_extcon_psy_init(struct mtk_extcon_info *extcon)
 		goto fail;
 	}
 
-	extcon->usb_psy = devm_power_supply_get_by_phandle(dev, "usb");
+	extcon->usb_psy = devm_power_supply_get_by_phandle(dev, "charger");
 	if (IS_ERR_OR_NULL(extcon->usb_psy)) {
 		/* try to get by name */
-		extcon->usb_psy = power_supply_get_by_name("usb");
+		extcon->usb_psy = power_supply_get_by_name("primary_chg");
 		if (IS_ERR_OR_NULL(extcon->usb_psy)) {
 			dev_err(dev, "fail to get usb_psy\n");
 			extcon->usb_psy = NULL;
@@ -256,9 +255,9 @@ static ssize_t vbus_limit_cur_show(struct device *dev,
 	struct regulator *vbus = extcon->vbus;
 
 	if (!vbus)
-		return snprintf(buf, PAGE_SIZE, "0");
+		return sprintf(buf, "0");
 	else
-		return snprintf(buf, PAGE_SIZE, "%d\n", extcon->vbus_cur_inlimit);
+		return sprintf(buf, "%d\n", extcon->vbus_cur_inlimit);
 }
 
 static ssize_t vbus_limit_cur_store(struct device *dev,
@@ -307,9 +306,9 @@ static ssize_t vbus_switch_show(struct device *dev,
 	struct regulator *vbus = extcon->vbus;
 
 	if (!vbus)
-		return snprintf(buf, PAGE_SIZE, "0");
+		return sprintf(buf, "0");
 	else
-		return snprintf(buf, PAGE_SIZE, "%d\n", extcon->vbus_on);
+		return sprintf(buf, "%d\n", extcon->vbus_on);
 }
 
 static ssize_t vbus_switch_store(struct device *dev,
@@ -395,7 +394,6 @@ static int mtk_extcon_tcpc_notifier(struct notifier_block *nb,
 	struct mtk_extcon_info *extcon =
 			container_of(nb, struct mtk_extcon_info, tcpc_nb);
 	struct device *dev = extcon->dev;
-	static int count;
 	bool vbus_on;
 
 	switch (event) {
@@ -432,33 +430,18 @@ static int mtk_extcon_tcpc_notifier(struct notifier_block *nb,
 		}
 		break;
 	case TCP_NOTIFY_DR_SWAP:
-/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 start */
-		dev_info(dev, "%s dr_swap, new role=%d, c_role=%d\n",
-				__func__, noti->swap_state.new_role, extcon->c_role);
-DelayforSwap:
+		dev_info(dev, "%s dr_swap, new role=%d\n",
+				__func__, noti->swap_state.new_role);
 		if (noti->swap_state.new_role == PD_ROLE_UFP &&
-				extcon->c_role == USB_ROLE_HOST) {
+				extcon->c_role != USB_ROLE_DEVICE) {
 			dev_info(dev, "switch role to device\n");
-			count = 0;
-			mtk_usb_extcon_set_role(extcon, USB_ROLE_NONE);
 			mtk_usb_extcon_set_role(extcon, USB_ROLE_DEVICE);
 		} else if (noti->swap_state.new_role == PD_ROLE_DFP &&
-				extcon->c_role == USB_ROLE_DEVICE) {
+				extcon->c_role != USB_ROLE_HOST) {
 			dev_info(dev, "switch role to host\n");
-			count = 0;
-			mtk_usb_extcon_set_role(extcon, USB_ROLE_NONE);
 			mtk_usb_extcon_set_role(extcon, USB_ROLE_HOST);
-		} else {
-			count++;
-			if (count > 8) {
-				count = 0;
-				break;
-			}
-			dev_info(dev, "Delay for swap... count = %d \n", count);
-			msleep(100);
-			goto DelayforSwap;
-/* O6 code for HQFEAT-113939 by shaowen at 2025/06/28 end */ 
-		}
+		} else
+			dev_info(dev, "wrong condition\n");
 
 		break;
 	}
@@ -772,7 +755,6 @@ static int mtk_usb_extcon_probe(struct platform_device *pdev)
 
 static void mtk_usb_extcon_remove(struct platform_device *pdev)
 {
-
 }
 
 static void mtk_usb_extcon_shutdown(struct platform_device *pdev)
