@@ -1,5 +1,6 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
 load("@mgk_info//:kernel_version.bzl", "kernel_version")
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 
 package(
     default_visibility = [
@@ -55,6 +56,9 @@ define_mgk_ddk_ko(
 )
 
 PANELS = [
+    "panel-n17-36-02-0a-dsc-vdo",
+    "panel-n17-36-0f-0c-dsc-vdo",
+    "panel-n17-42-0d-0b-dsc-vdo",
     "panel-o6-42-0d-0a-dsc-vdo",
     "panel-o6-41-02-0b-dsc-vdo",
     "panel-o6-36-0f-0c-dsc-vdo",
@@ -140,6 +144,7 @@ PANELS = [
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat/",
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mmp/",
+        "-Wframe-larger-than=8192",
     ],
     ko_deps = [
         "panel-aw37501-i2c",
@@ -149,7 +154,9 @@ PANELS = [
         "//kernel_device_modules-{}/drivers/misc/mediatek/gate_ic:rt4831a_drv".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/mediatek/mtk-interconnect:mtk-icc-core".format(kernel_version),
         "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mml:mtk-mml".format(kernel_version),
-        "//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
         "//kernel_device_modules-{}/drivers/misc/hqsysfs:hqsysfs".format(kernel_version),
-    ],
+    ] + ([] if "gold.config" in DEFCONFIG_OVERLAYS else [
+    ] + ([] if "mt6833_overlay.config" in DEFCONFIG_OVERLAYS else [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
+    ])),
 ) for p in PANELS]
