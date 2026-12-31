@@ -1,0 +1,213 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+ddk_headers(
+    name = "ddk_public_headers",
+    includes = ["."],
+    hdrs = glob(["**/*.h"]),
+)
+
+define_mgk_ddk_ko(
+    name = "battery_auth_class",
+    srcs = [
+        "battery_auth_class.c",
+    ],
+    hdrs = [
+        "battery_auth_class.h",
+    ],
+    includes = ["."],
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-Wno-format-security",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "ds28e30_verify",
+    srcs = [
+        "ds28e30.c",
+        "ds28e30lib/bignum.c",
+        "ds28e30lib/deep_cover_coproc.c",
+        "ds28e30lib/ecc_generate_key.c",
+        "ds28e30lib/ecdsa_generic_api.c",
+        "ds28e30lib/ecdsa_high.c",
+        "ds28e30lib/sha256_hmac.c",
+        "ds28e30lib/sha256_software.c",
+        "ds28e30lib/sha256_stone.c",
+        "ds28e30lib/ucl_rng.c",
+        "ds28e30lib/ucl_sha256.c",
+        "ds28e30lib/ucl_sha3.c",
+        "ds28e30lib/ucl_sia256.c",
+        "ds28e30lib/ucl_sys.c",
+    ],
+    hdrs = glob([
+        "*.h",
+        "ds28e30lib/*.h",
+    ]),
+    includes = [
+        ".",
+        "ds28e30lib",
+    ],
+    ko_deps = [
+        ":battery_auth_class",
+    ],
+    copts = [
+        "-Wall",
+        "-Werror",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "slg_verify",
+    srcs = [
+        "slg.c",
+        "slglib/uECC.c",
+    ],
+    hdrs = glob([
+        "*.h",
+        "slglib/*.h",
+        "slglib/*.inc",
+    ]),
+    includes = [
+        ".",
+        "slglib",
+    ],
+    ko_deps = [
+        ":battery_auth_class",
+    ],
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-Wframe-larger-than=4096",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "stick_verify",
+    srcs = [
+        "stick.c",
+        "stickapi/stickapitest.c",
+        "stickapi/stick_api.c",
+        "stickapi/libsticknvm.c",
+        "stickapi/st1wire_kernel.c",
+        "stickapi/stick_core.c",
+        "stickapi/stick_kernel_platform.c",
+        "stickapi/stick_NVM_attributes.c",
+        "stickapi/libstickcrypto/libstickcrypto.c",
+        "stickapi/libstickcrypto/libstickcrypto_rng.c",
+        "stickapi/libstickcrypto/aes.c",
+        "stickapi/libstickcrypto/aes_tab.c",
+        "stickapi/libstickcrypto/ccm_add_aad.c",
+        "stickapi/libstickcrypto/ccm_add_nonce.c",
+        "stickapi/libstickcrypto/ccm_done.c",
+        "stickapi/libstickcrypto/ccm_init.c",
+        "stickapi/libstickcrypto/ccm_memory.c",
+        "stickapi/libstickcrypto/ccm_process.c",
+        "stickapi/libstickcrypto/ccm_reset.c",
+        "stickapi/libstickcrypto/hash_memory.c",
+        "stickapi/libstickcrypto/sha512.c",
+        "stickapi/libstickcrypto/omac_done.c",
+        "stickapi/libstickcrypto/omac_init.c",
+        "stickapi/libstickcrypto/omac_memory.c",
+        "stickapi/libstickcrypto/omac_memory_multi.c",
+        "stickapi/libstickcrypto/omac_process.c",
+        "stickapi/libstickcrypto/copy_or_zeromem.c",
+        "stickapi/libstickcrypto/crypt_argchk.c",
+        "stickapi/libstickcrypto/crypt_cipher_descriptor.c",
+        "stickapi/libstickcrypto/crypt_cipher_is_valid.c",
+        "stickapi/libstickcrypto/crypt_find_cipher.c",
+        "stickapi/libstickcrypto/crypt_find_hash.c",
+        "stickapi/libstickcrypto/crypt_hash_descriptor.c",
+        "stickapi/libstickcrypto/crypt_hash_is_valid.c",
+        "stickapi/libstickcrypto/crypt_prng_descriptor.c",
+        "stickapi/libstickcrypto/crypt_prng_is_valid.c",
+        "stickapi/libstickcrypto/crypt_register_cipher.c",
+        "stickapi/libstickcrypto/crypt_register_hash.c",
+        "stickapi/libstickcrypto/error_to_string.c",
+        "stickapi/libstickcrypto/mem_neq.c",
+        "stickapi/libstickcrypto/zeromem.c",
+        "stickapi/libstickcrypto/ec25519_export.c",
+        "stickapi/libstickcrypto/tweetnacl.c",
+        "stickapi/libstickcrypto/ed25519_export.c",
+        "stickapi/libstickcrypto/ed25519_import_raw.c",
+        "stickapi/libstickcrypto/ed25519_make_key.c",
+        "stickapi/libstickcrypto/ed25519_sign.c",
+        "stickapi/libstickcrypto/ed25519_verify.c",
+        "stickapi/libstickcrypto/x25519_export.c",
+        "stickapi/libstickcrypto/x25519_import_raw.c",
+        "stickapi/libstickcrypto/x25519_make_key.c",
+        "stickapi/libstickcrypto/x25519_shared_secret.c",
+        "stickapi/libstickcrypto/stick_kzalloc.c",
+    ],
+    hdrs = glob([
+        "*.h",
+        "stickapi/**/*.h",
+    ]),
+    includes = [
+        ".",
+        "stickapi",
+        "stickapi/libstickcrypto",
+    ],
+    ko_deps = [
+        ":battery_auth_class",
+    ],
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-Wframe-larger-than=4096",
+        "-DLTC_NOTHING",
+        "-DLTC_NO_FILE",
+        "-DLTC_RIJNDAEL",
+        "-DLTC_SHA512",
+        "-DLTC_CCM_MODE",
+        "-DLTC_NO_TEST",
+        "-DLTC_CURVE25519",
+        "-DLTC_DER",
+        "-DLTC_MPI",
+        "-DLTC_OMAC",
+        "-DLTC_HASH_HELPERS",
+        "-DLTC_STICK",
+        "-DLTC_SOURCE",
+        "-DLTC_NO_WCHAR",
+        "-DRELEASE_BUILDING=1",
+        "-fvisibility=hidden",
+        "-DARGTYPE=1",
+        "-DRELEASE_CUSTID=00",
+        "-DRELEASE_NAME=dev",
+        "-DRELEASE_TYPE=DEV",
+        "-DSTICK_DEBUG_LOG=1",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "auth_battery",
+    srcs = [
+        "auth_battery.c",
+    ],
+    hdrs = [
+        "battery_auth_class.h",
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/power/supply:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/typec/tcpc:ddk_public_headers".format(kernel_version),
+    ],
+    includes = ["."],
+    ko_deps = [
+        ":battery_auth_class",
+        "//kernel_device_modules-{}/drivers/power/supply:mtk_battery_manager".format(kernel_version),
+    ],
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-I$(DEVICE_MODULES_PATH)/drivers/power/supply",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/typec/tcpc/inc",
+    ],
+)
