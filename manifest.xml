@@ -5,7 +5,7 @@
   
   <default remote="aosp" revision="main-kernel-2025" sync-j="4"/>
   
-  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="174b8c1ffe53931503871bbf0e8d715c1886cb47" upstream="refs/heads/6.12-android16" dest-branch="refs/heads/6.12-android16" sync-c="true">
+  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="37842db8d55c780d7e52fdcdb2bf511d643bde0e" upstream="refs/heads/6.12-android16" dest-branch="refs/heads/6.12-android16" sync-c="true">
     <linkfile src="kleaf/build_mgk_64_k612.sh" dest="build_mgk_64_k612.sh"/>
     <linkfile src="kernel_device_modules-6.12" dest="kernel_device_modules-6.12"/>
     <linkfile src="vendor/mediatek/kernel_modules" dest="vendor/mediatek/kernel_modules"/>
