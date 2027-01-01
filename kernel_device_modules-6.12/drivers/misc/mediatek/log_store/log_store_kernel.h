@@ -8,7 +8,8 @@
 
 #include <linux/types.h>
 
-#define SRAM_HEADER_SIG (0x25011387)
+/* what MT6833's boot loader writes; the layout is the same */
+#define SRAM_HEADER_SIG (0xabcd1234)
 #define DRAM_HEADER_SIG (0x5678ef90)
 #define LOG_STORE_SIG (0xcdab3412)
 #define LOG_EMMC_SIG (0x785690ef)
