@@ -49,6 +49,8 @@ int ufscld_init_ops(struct ufscld_dev *cld)
 			cld->vendor_ops = &cld_ops_arry[i];
 		}
 	}
+	if (!cld->cld_ops)
+		return -ENODEV;
 
 	if (strncmp((char *)cld->stdinq.vendor_id, "SAMSUNG", 7) == 0) {
 		if (strncmp((char *)cld->stdinq.product_id+8, "K", strlen("K"))== 0) {
