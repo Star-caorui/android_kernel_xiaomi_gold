@@ -1404,6 +1404,9 @@ int bdg_tx_phy_config(enum DISP_BDG_ENUM module,
 	bg_tx_data_phy_cycle = (timcon1.DA_HS_EXIT + 1) + timcon0.LPX +
 					timcon0.HS_PRPR + timcon0.HS_ZERO + 1;
 
+	timcon0.HS_TRAIL -= 1;
+	timcon2.CLK_TRAIL -= 3;
+
 	DDPINFO(
 		"%s, bg_tx_data_phy_cycle=%d, LPX=%d, HS_PRPR=%d, HS_ZERO=%d, HS_TRAIL=%d, DA_HS_EXIT=%d\n",
 		__func__, bg_tx_data_phy_cycle, timcon0.LPX, timcon0.HS_PRPR,
@@ -1477,7 +1480,7 @@ int bdg_tx_txrx_ctrl(enum DISP_BDG_ENUM module,
 {
 	unsigned int i;
 	int lane_num = dsi->lanes;
-	bool hstx_cklp_en = false;
+	bool hstx_cklp_en = true;
 	bool dis_eotp_en = dsi->ext->params->is_cphy ? true : false;
 	bool ext_te_en = (dsi->mode_flags & MIPI_DSI_MODE_VIDEO) ? false : true;
 
@@ -5379,9 +5382,7 @@ void bdg_first_init(void)
 	GPIO = (struct BDG_GPIO_REGS *)DISPSYS_BDG_GPIO_BASE;
 	TX_CMDQ_REG[0] = (struct DSI_TX_CMDQ_REGS *)(DISPSYS_BDG_TX_DSI0_BASE + 0xd00);
 
-	/***** NFC SRCLKENAI0 Interrupt Handler +++ *****/
-	nfc_request_eint_irq();
-	/***** NFC SRCLKENAI0 Interrupt Handler --- *****/
+	mtk_spi_write(0x000000a0, 0x00000012);
 }
 
 void bdg_spi_first_init(void)
@@ -5428,7 +5429,8 @@ int bdg_common_init(enum DISP_BDG_ENUM module,
 	TX_CMDQ_REG[0] = (struct DSI_TX_CMDQ_REGS *)(DISPSYS_BDG_TX_DSI0_BASE + 0xd00);
 
 	/* open 26m clk */
-	if (priv->data->mmsys_id == MMSYS_MT6768) {
+	if (priv->data->mmsys_id == MMSYS_MT6768 ||
+	    priv->data->mmsys_id == MMSYS_MT6833) {
 #if IS_ENABLED(CONFIG_MTK_MT6382_BDG)
 		clkbuf_xo_ctrl("SET_XO_MODE", clk_xo_id, 0);
 		clkbuf_xo_ctrl("SET_XO_EN_M", clk_xo_id, 1);
@@ -5445,10 +5447,8 @@ int bdg_common_init(enum DISP_BDG_ENUM module,
 	spislv_switch_speed_hz(SPI_TX_LOW_SPEED_HZ, SPI_RX_LOW_SPEED_HZ);
 #endif
 
-	if (nfc_clk_already_enabled)
+	if (nfc_clk_already_enabled || true)
 		bdg_clk_buf_nfc(1);
-	else
-		bdg_clk_buf_nfc(0);
 
 	set_LDO_on(cmdq);
 	set_mtcmos_on(cmdq);
@@ -5540,9 +5540,12 @@ int bdg_common_init(enum DISP_BDG_ENUM module,
 	if (!dsi->ext->params->is_cphy)
 		startup_seq_dphy_specific(ap_tx_data_rate);
 
+	mtk_spi_write(0x000000a0, 0x00000012);
 	output_debug_signal();
 	//BDG_OUTREG32(cmdq, TX_REG[0]->DSI_RESYNC_CON, 0x0);
 	//bdg_common_init_for_rx_pat(module, dsi, cmdq);
+
+	need_6382_init = 0;
 
 	DDPMSG("%s-\n", __func__);
 
@@ -5569,7 +5572,8 @@ int bdg_common_deinit(enum DISP_BDG_ENUM module, void *cmdq, struct mtk_dsi *dsi
 	set_mtcmos_off(cmdq);
 	set_LDO_off(cmdq);
 	need_6382_init = 1;
-	if (priv->data->mmsys_id == MMSYS_MT6768) {
+	if (priv->data->mmsys_id == MMSYS_MT6768 ||
+	    priv->data->mmsys_id == MMSYS_MT6833) {
 #if IS_ENABLED(CONFIG_MTK_MT6382_BDG)
 		clkbuf_xo_ctrl("SET_XO_EN_M", clk_xo_id, 0);
 		clkbuf_xo_ctrl("SET_XO_MODE", clk_xo_id, 0);

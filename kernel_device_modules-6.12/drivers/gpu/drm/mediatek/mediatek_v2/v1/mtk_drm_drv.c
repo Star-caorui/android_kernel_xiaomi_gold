@@ -12355,7 +12355,8 @@ SKIP_OVLSYS_CONFIG:
 		of_node_put(infra_node);
 	}
 
-	atomic_set(&private->kernel_pm.wakelock_cnt, -1);
+	atomic_set(&private->kernel_pm.wakelock_cnt,
+		private->data->mmsys_id == MMSYS_MT6833 ? 0 : -1);
 	atomic_set(&private->kernel_pm.status, KERNEL_PM_RESUME);
 	init_waitqueue_head(&private->kernel_pm.wq);
 	/* The priority must be higher than VCP to have the opportunity to interrupt its suspend flow */
