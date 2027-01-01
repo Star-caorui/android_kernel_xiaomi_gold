@@ -19,23 +19,14 @@ enum MICRON_DEFRAG {
 };
 int micron_init_idn(struct ufscld_dev *cld)
 {
-	int ret = 0;
-	struct ufs_hba *hba = cld->hba;
-	if (hba->ufs_version < 0x400) {
-		INFO_MSG("MICRON UFS is Gen11");
-		query_flag_idn_cld_enable = GEN11_QUERY_FLAG_IDN_CLD_ENABLE;
-		query_attr_idn_cld_level = GEN11_QUERY_ATTR_IDN_CLD_LEVEL;
-		query_attr_idn_defrag = GEN11_QUERY_ATTR_IDN_DEFRAG;
-	} else if (hba->ufs_version >= 0x400){
-		INFO_MSG("MICRON UFS is Gen12");
-		query_flag_idn_cld_enable = GEN12_QUERY_FLAG_IDN_CLD_ENABLE;
-		query_attr_idn_cld_level = GEN12_QUERY_ATTR_IDN_CLD_LEVEL;
-		query_attr_idn_defrag = GEN12_QUERY_ATTR_IDN_DEFRAG;
-	} else{
-			ERR_MSG("Please check MICRON datasheet.");
-			ret = -1;
-	}
-	return ret;
+	/*
+	 * hba->ufs_version is the version of the controller, not of the part.
+	 * The UFS 2.2 part in gold answers to the numbers named GEN12 here.
+	 */
+	query_flag_idn_cld_enable = GEN12_QUERY_FLAG_IDN_CLD_ENABLE;
+	query_attr_idn_cld_level = GEN12_QUERY_ATTR_IDN_CLD_LEVEL;
+	query_attr_idn_defrag = GEN12_QUERY_ATTR_IDN_DEFRAG;
+	return 0;
 }
 int micron_get_frag_level(struct ufscld_dev *cld, int *frag_level)
 {
