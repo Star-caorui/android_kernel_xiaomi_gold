@@ -877,7 +877,7 @@ static void mtk_gpio_set(struct gpio_chip *chip, unsigned int gpio, int value)
 
 	(void)mtk_hw_set_value(hw, desc, PINCTRL_PIN_REG_DO, !!value);
 }
-#define W1_ONE_WIRE_GPIO      3
+#define W1_ONE_WIRE_GPIO      19	/* gold.dtso: the battery's authentication chip */
 static int mtk_gpio_direction_input(struct gpio_chip *chip, unsigned int gpio)
 {
 	struct mtk_pinctrl *hw = gpiochip_get_data(chip);
