@@ -5,7 +5,10 @@
 
 #include <linux/module.h>
 #include <linux/moduleparam.h>
+#include <linux/of.h>
+#include <linux/platform_device.h>
 #include <linux/printk.h>
+#include <linux/regulator/consumer.h>
 
 #include "mtk-mmdvfs-debug.h"
 
@@ -147,6 +150,79 @@ static const struct kernel_param_ops mmdvfs_debug_set_ftrace_ops = {
 };
 module_param_cb(ftrace, &mmdvfs_debug_set_ftrace_ops, NULL, 0644);
 MODULE_PARM_DESC(ftrace, "mmdvfs ftrace log");
+
+#if !IS_ENABLED(CONFIG_MTK_TINYSYS_VCP_SUPPORT)
+/*
+ * Without a VCP the v3 and v5 drivers are not built, and with them went what 6.6's driver did for a mux that vcore
+ * controls: hold vcore at the dts' force-step0 from early boot until the display driver has its own request in
+ * (mmqos-hrt.c calls mtk_mmdvfs_debug_release_step0() then). The bootloader's picture is on the screen meanwhile,
+ * and at a lower vcore the DSI runs out of data: static on the logo.
+ */
+static struct regulator *step0_reg;
+
+static void mmdvfs_debug_v1_release_step0(void)
+{
+	regulator_set_voltage(step0_reg, 0, INT_MAX);
+}
+
+static int mmdvfs_debug_v1_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct mmdvfs_debug_ops v1_ops = { };
+	struct regulator *reg;
+	u32 step0, release = 0;
+	int cnt, uv, ret;
+
+	ret = of_property_read_u32(dev->of_node, "force-step0", &step0);
+	if (ret)
+		return dev_err_probe(dev, ret, "no force-step0\n");
+
+	/* defers until the regulator is there, so the hold is never skipped */
+	reg = devm_regulator_get(dev, "dvfsrc-vcore");
+	if (IS_ERR(reg))
+		return dev_err_probe(dev, PTR_ERR(reg), "no dvfsrc-vcore\n");
+
+	cnt = regulator_count_voltages(reg);
+	if (cnt < 0)
+		return dev_err_probe(dev, cnt, "cannot count dvfsrc-vcore's voltages\n");
+	if (step0 >= cnt)
+		return dev_err_probe(dev, -EINVAL, "force-step0 %u of %d voltages\n", step0, cnt);
+
+	uv = regulator_list_voltage(reg, cnt - 1 - step0);
+	if (uv <= 0)
+		return dev_err_probe(dev, uv ? uv : -EINVAL, "no voltage for force-step0 %u\n", step0);
+
+	ret = regulator_set_voltage(reg, uv, INT_MAX);
+	dev_info(dev, "reg_cnt_vol:%d force_step0:%u uv:%d ret:%d\n", cnt, step0, uv, ret);
+	if (ret)
+		return ret;
+
+	of_property_read_u32(dev->of_node, "release-step0", &release);
+	if (release) {
+		step0_reg = reg;
+		v1_ops.release_step_fp = mmdvfs_debug_v1_release_step0;
+		mmdvfs_debug_ops_set(&v1_ops);
+	}
+
+	return 0;
+}
+
+static const struct of_device_id of_mmdvfs_debug_v1_match_tbl[] = {
+	{ .compatible = "mediatek,mmdvfs-debug" },
+	{}
+};
+MODULE_DEVICE_TABLE(of, of_mmdvfs_debug_v1_match_tbl);
+
+static struct platform_driver mmdvfs_debug_v1_drv = {
+	.probe = mmdvfs_debug_v1_probe,
+	.driver = {
+		.name = "mtk-mmdvfs-debug",
+		.of_match_table = of_mmdvfs_debug_v1_match_tbl,
+		.suppress_bind_attrs = true,
+	},
+};
+builtin_platform_driver(mmdvfs_debug_v1_drv);
+#endif
 
 MODULE_DESCRIPTION("MMDVFS Debug Driver");
 MODULE_AUTHOR("Anthony Huang<anthony.huang@mediatek.com>");
