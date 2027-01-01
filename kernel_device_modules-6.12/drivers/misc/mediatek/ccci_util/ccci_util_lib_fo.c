@@ -118,10 +118,13 @@ struct _modem_info {
 	unsigned int size;
 	char md_id;
 	char errno;
-	unsigned int md_type;
+	char md_type;
 	char ver;
 	unsigned int reserved[2];
 };
+/* gold's boot loader writes this structure */
+static_assert(offsetof(struct _modem_info, md_type) == 14);
+static_assert(sizeof(struct _modem_info) == 24);
 
 static int lk_load_img_err_no;
 
