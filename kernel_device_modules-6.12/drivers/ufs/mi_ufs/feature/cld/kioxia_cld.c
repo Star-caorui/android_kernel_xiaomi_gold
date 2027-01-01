@@ -8,9 +8,10 @@
 #include "../../include/mi_ufshcd.h"
 #include "ufscld.h"
 #include "../../core/mi_ufsctx.h"
-#define QUERY_ATTR_IDN_CLD_ENABLE 0x13
-#define QUERY_ATTR_IDN_CLD_LEVEL 0x31
-#define QUERY_ATTR_IDN_DEFRAG 0x32
+/* Kioxia's vendor specific flag and attributes, as in gold's 6.6 kernel */
+#define QUERY_FLAG_IDN_CLD_ENABLE 0xa0
+#define QUERY_ATTR_IDN_CLD_LEVEL 0xa0
+#define QUERY_ATTR_IDN_DEFRAG 0xa1
 enum KIOXIA_DEFRAG {
 	DEFRAG_IDEL = 0x0,
 	DEFRAG_OPERATING = 0x01,
@@ -41,12 +42,14 @@ int kioxia_get_frag_level(struct ufscld_dev *cld, int *frag_level)
 int kioxia_cld_set_trigger(struct ufscld_dev *cld, u32 trigger)
 {
 	struct ufs_hba *hba = cld->hba;
-	return ufshcd_query_attr_retry(hba, UPIU_QUERY_OPCODE_SET_FLAG, (enum attr_idn)QUERY_ATTR_IDN_CLD_ENABLE, 0, 0, &trigger);
+	bool flag = trigger;
+
+	return ufshcd_query_flag_retry(hba, UPIU_QUERY_OPCODE_SET_FLAG, (enum flag_idn)QUERY_FLAG_IDN_CLD_ENABLE, 0, &flag);
 }
 int kioxia_cld_get_trigger(struct ufscld_dev *cld, u32 *trigger)
 {
 	struct ufs_hba *hba = cld->hba;
-	return ufshcd_query_attr_retry(hba, UPIU_QUERY_OPCODE_READ_FLAG, (enum attr_idn)QUERY_ATTR_IDN_CLD_ENABLE, 0, 0, trigger);
+	return ufshcd_query_flag_retry(hba, UPIU_QUERY_OPCODE_READ_FLAG, (enum flag_idn)QUERY_FLAG_IDN_CLD_ENABLE, 0, (bool *)trigger);
 }
 static int kioxia_cld_get_defragprogress(struct ufscld_dev *cld, int *defragprogress)
 {

@@ -28,23 +28,14 @@ static int hid_selector;
 
 int Samsung_init_idn(struct ufscld_dev *cld)
 {
-	int ret = 0;
-	struct ufs_hba *hba = cld->hba;
-	if (hba->ufs_version < 0x400) {
-		INFO_MSG("SAMSUNG UFS is Gen11");
-		query_attr_idn_cld_enable = GEN11_QUERY_ATTR_IDN_CLD_ENABLE;
-		query_attr_idn_cld_level = GEN11_QUERY_ATTR_IDN_CLD_LEVEL;
-		hid_selector = GEN11_HID_SELECTOR;
-	} else if (hba->ufs_version >= 0x400){
-		INFO_MSG("SAMSUNG UFS is Gen12");
-		query_attr_idn_cld_enable = GEN12_QUERY_ATTR_IDN_CLD_ENABLE;
-		query_attr_idn_cld_level = GEN12_QUERY_ATTR_IDN_CLD_LEVEL;
-		hid_selector = GEN12_HID_SELECTOR;
-	} else{
-		ERR_MSG("Please check SAMSUNG datasheet.");
-		ret = -1;
-	}
-	return ret;
+	/*
+	 * hba->ufs_version is the version of the controller, not of the part.
+	 * gold's 6.6 kernel uses the numbers named GEN12 here for its parts.
+	 */
+	query_attr_idn_cld_enable = GEN12_QUERY_ATTR_IDN_CLD_ENABLE;
+	query_attr_idn_cld_level = GEN12_QUERY_ATTR_IDN_CLD_LEVEL;
+	hid_selector = GEN12_HID_SELECTOR;
+	return 0;
 }
 int samsung_get_frag_level(struct ufscld_dev *cld, int *frag_level)
 {
