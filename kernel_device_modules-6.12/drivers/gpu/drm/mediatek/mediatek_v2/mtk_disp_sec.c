@@ -529,13 +529,18 @@ static int disp_mtee_probe(struct platform_device *pdev)
 	DDPINFO("%s+\n", __func__);
 
 	drm_pdev = drm_get_plat_device(plat_dev);
-	if (!drm_pdev) {
-		DDPMSG("[E] drm_get_plat_device open fail\n");
-		goto cb_init;
+	if (drm_pdev) {
+		private = platform_get_drvdata(drm_pdev);
+		drm = private->drm;
+	} else {
+		/* no phandle in the device tree: the display driver left its device here */
+		drm = container_of((void *)mtk_drm_disp_mtee_cb_init(),
+				   struct mtk_drm_disp_mtee_cb, cb)->dev;
+		if (!drm) {
+			DDPMSG("[E] drm_get_plat_device open fail\n");
+			goto cb_init;
+		}
 	}
-
-	private = platform_get_drvdata(drm_pdev);
-	drm = private->drm;
 
 	if (_drm_crtc_sec_create(drm, dev) < 0) {
 		DDPMSG("%s:create sec crtc failed\n", __func__);
