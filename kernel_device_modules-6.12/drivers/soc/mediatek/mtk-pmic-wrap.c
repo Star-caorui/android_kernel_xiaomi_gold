@@ -3529,7 +3529,7 @@ static int pwrap_wait_for_state(struct pmic_wrapper *wrp,
 
 		}
 		start_time_ns = sched_clock();
-		timeout_ns = 10000 * 1000;  /* 10000us */
+		timeout_ns = 50000 * 1000;  /* 50000us */
 
 		do {
 			if (pwrap_timeout_ns(start_time_ns, timeout_ns)) {
@@ -5302,7 +5302,7 @@ static int pwrap_probe(struct platform_device *pdev)
 	}
 
 	/* Initialize watchdog, may not be done by the bootloader */
-	if (!(HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB_V3)) || !(HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))) {
+	if (!(HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB_V3)) && !(HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))) {
 		if (HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB_V2))
 			pwrap_writel(wrp, 0x3f, PWRAP_WDT_CTRL);
 		else
