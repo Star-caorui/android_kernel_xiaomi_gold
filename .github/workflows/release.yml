@@ -1,0 +1,191 @@
+name: Release
+
+# The 6.12 line's: builds gold's 6.12 kernel from the commit this runs on, with that commit's kleaf/ (its manifest,
+# default.xml, and build_mgk_64_k612.sh, on the GKI build it names), lays it out with kleaf/layout.sh for a device
+# tree to take as prebuilt, and commits that to the release-6.12 branch with a kernel-6.12-<date>
+# tag. The release branch and the kernel-<date> tags are the 6.6 line's; this never touches them. Each step adds a line
+# to the run's summary. Started by hand only, on this branch:
+#
+#   gh workflow run release.yml --ref 6.12-android16
+#
+# It has the file name of lineage-24.0's workflow because GitHub starts only workflows whose file the default branch
+# has; the file of the branch it is started on is the one that runs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-6.12
+  cancel-in-progress: false
+
+env:
+  # the free runner's root disk, once the preinstalled toolchains we do not use are gone
+  W: /home/runner/k
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/6.12-android16'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Make room
+        id: keys
+        run: |
+          say() { echo "$1" | tee -a $GITHUB_STEP_SUMMARY; }
+          say "| Step | Time | |"
+          say "| --- | --- | --- |"
+          say "| Runner | | $(nproc) CPUs, $(free -g | awk '/^Mem:/ { print $2 }') GiB, $(df -BG --output=avail / | tail -1 | tr -d ' ')B free |"
+          # Ubuntu 24.04 keeps unprivileged users out of user namespaces, which Bazel's linux-sandbox needs
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # in the background: the sync fits beside them, the build step waits for this to end
+          nohup sudo bash -c "s=\$(date +%s)
+            rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+              /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+            docker image prune -af > /dev/null
+            echo \$(( \$(date +%s) - s )) > $RUNNER_TEMP/room" > /dev/null 2>&1 &
+          # what the caches are for: the manifest (every tool and source but gold's), and the GKI build
+          raw=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/kleaf
+          curl -sSf --retry 3 -o $RUNNER_TEMP/default.xml $raw/default.xml
+          id=$(curl -sSf --retry 3 $raw/build_mgk_64_k612.sh | sed -n 's/^GKI_BUILD=\([0-9]*\)$/\1/p')
+          [ -n "$id" ]
+          echo "GKI_BUILD=$id" >> $GITHUB_ENV
+          echo "sources=sources-$(sha256sum $RUNNER_TEMP/default.xml | cut -c1-16)" >> $GITHUB_OUTPUT
+          echo "bazel=bazel-$id-$(sha256sum $RUNNER_TEMP/default.xml | cut -c1-16)" >> $GITHUB_OUTPUT
+
+      # repo's own copy of what it fetched, not the files: repo checks those out of it at the commits default.xml
+      # pins, so a stale or partial one only makes the sync fetch more
+      - name: Restore the fetched sources
+        id: sources
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.W }}/.repo
+          key: ${{ steps.keys.outputs.sources }}
+          restore-keys: sources-
+
+      # Bazel's disk cache: the outputs of build actions by the hash of everything that goes into them
+      - name: Restore the build's outputs
+        id: outputs
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.W }}/cache
+          key: ${{ steps.keys.outputs.bazel }}-${{ github.sha }}
+          restore-keys: |
+            ${{ steps.keys.outputs.bazel }}-
+            bazel-
+
+      - name: Sync
+        run: |
+          s=$(date +%s); free=$(df -BG --output=avail / | tail -1 | tr -d ' ')B
+          say() { echo "$1" | tee -a $GITHUB_STEP_SUMMARY; }
+          sudo curl -sfo /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo
+          sudo chmod +x /usr/local/bin/repo
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p $W && cd $W
+          # kleaf/default.xml of the commit this runs on, as a file: no manifest repository to clone
+          repo init -q --standalone-manifest -u https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/kleaf/default.xml \
+            --depth=1 --no-use-superproject
+          repo sync -q -c --no-tags --force-sync --optimized-fetch -j8
+          # the module sources at the commit this runs on, not whatever the branch has by now
+          git -C gold fetch -q --depth=1 github $GITHUB_SHA
+          git -C gold checkout -q --detach $GITHUB_SHA
+          repo manifest -r -o $RUNNER_TEMP/manifest.xml
+          say "| Sync | $(( ($(date +%s) - s) / 60 ))m $(( ($(date +%s) - s) % 60 ))s | $(du -sh --exclude=.repo --exclude=cache $W | cut -f1) checked out, $(du -sh .repo | cut -f1) in .repo, $(du -shc cache 2> /dev/null | tail -1 | cut -f1) of cached outputs, $free free before, $(df -BG --output=avail / | tail -1 | tr -d ' ')B after |"
+
+      - name: Build
+        run: |
+          say() { echo "$1" | tee -a $GITHUB_STEP_SUMMARY; }
+          set -o pipefail
+          timeout 900 bash -c "until [ -s $RUNNER_TEMP/room ]; do sleep 1; done" || { echo "the cleanup did not end"; exit 1; }
+          s=$(date +%s); free=$(df -BG --output=avail / | tail -1 | tr -d ' ')B
+          cd $W
+          # Bazel's build time goes into the kernel's actions, which would make every build's differ and the cache
+          # useless; this is the time the kernel takes anyway, its commit's
+          export SOURCE_DATE_EPOCH=$(git -C kernel-6.12 log -1 --format=%ct)
+          touch $RUNNER_TEMP/started
+          DEBUG_ARGS=--disk_cache=$W/cache ./build_mgk_64_k612.sh 2>&1 | tee $RUNNER_TEMP/build.log
+          # keep what this build used: Bazel touches what it takes from the cache. By the change time: a file it puts
+          # there has the modification time the build gave it, which can be years back.
+          find $W/cache -type f ! -cnewer $RUNNER_TEMP/started -delete
+          say "| Build | $(( ($(date +%s) - s) / 60 ))m $(( ($(date +%s) - s) % 60 ))s | GKI build $GKI_BUILD, $(ls out/mgk_64_k612/dist | wc -l) files, $(grep -o '[0-9]* processes: .*' $RUNNER_TEMP/build.log | head -1) $free free before, $(df -BG --output=avail / | tail -1 | tr -d ' ')B after; the cleanup took $(cat $RUNNER_TEMP/room)s |"
+
+      - name: Lay it out
+        run: |
+          s=$(date +%s)
+          # the same script a local build is laid out with; it checks the package too
+          $W/gold/kleaf/layout.sh $RUNNER_TEMP/release $RUNNER_TEMP/manifest.xml
+          echo "| Lay it out | $(( ($(date +%s) - s) / 60 ))m $(( ($(date +%s) - s) % 60 ))s | $(ls $RUNNER_TEMP/release | wc -l) files, $(du -sh $RUNNER_TEMP/release | cut -f1) |" >> $GITHUB_STEP_SUMMARY
+
+      - name: Sign where the files come from
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release/Image.gz
+            ${{ runner.temp }}/release/boot.img
+            ${{ runner.temp }}/release/mt6833.dtb
+            ${{ runner.temp }}/release/dtbo.img
+            ${{ runner.temp }}/release/kernel-uapi-headers.tar.gz
+            ${{ runner.temp }}/release/*.ko
+
+      - name: Commit it to the release-6.12 branch and tag it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          s=$(date +%s)
+          R=$RUNNER_TEMP/rel
+          git init -q $R && cd $R
+          git remote add origin https://github.com/$GITHUB_REPOSITORY
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          g() { git -c http.https://github.com/.extraheader="$auth" "$@"; }
+          # one commit per build on top of the branch's last; the branch shares no history with the sources
+          parent=()
+          if g ls-remote --exit-code --heads origin refs/heads/release-6.12 > /dev/null; then
+            g fetch -q --depth=1 origin refs/heads/release-6.12
+            parent=(-p FETCH_HEAD)
+          fi
+          cp -a $RUNNER_TEMP/release/. .
+          git add -A
+          tree=$(git write-tree)
+          if [ ${#parent[@]} -gt 0 ] && [ "$tree" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "| Commit | $(( $(date +%s) - s ))s | the release-6.12 branch has this build already |" >> $GITHUB_STEP_SUMMARY
+            exit 0
+          fi
+          day=$(TZ=Asia/Shanghai date +%Y%m%d)
+          n=$(g ls-remote --tags origin "refs/tags/kernel-6.12-$day*" | grep -vc '\^{}$' || true)
+          tag=kernel-6.12-$day$(printf %02d $((n + 1)))
+          src=$(git -C $W/gold log -1 --format='%h %s' $GITHUB_SHA)
+          {
+            echo "$tag: 6.12-android16 ${src%% *}, GKI build $GKI_BUILD"
+            echo
+            echo "Built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID from:"
+            echo
+            echo "  6.12-android16  $GITHUB_SHA ${src#* }"
+            echo "  manifest        kleaf/default.xml of that commit"
+            echo "  GKI build       $GKI_BUILD"
+            echo
+            echo "manifest.xml lists every source and tool at the commit the build used."
+          } > $RUNNER_TEMP/message
+          commit=$(git commit-tree $tree "${parent[@]}" -F $RUNNER_TEMP/message)
+          git tag -a $tag $commit -F $RUNNER_TEMP/message
+          g push origin $commit:refs/heads/release-6.12 refs/tags/$tag
+          echo "| Commit | $(( $(date +%s) - s ))s | [\`$tag\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$tag) on \`release-6.12\` |" >> $GITHUB_STEP_SUMMARY
+
+      # last, so a release does not wait for them. GitHub keeps 10 GB of caches for a repository and drops the ones
+      # not used for the longest.
+      - name: Keep the fetched sources
+        if: steps.sources.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.W }}/.repo
+          key: ${{ steps.keys.outputs.sources }}
+
+      - name: Keep the build's outputs
+        if: steps.outputs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.W }}/cache
+          key: ${{ steps.keys.outputs.bazel }}-${{ github.sha }}
