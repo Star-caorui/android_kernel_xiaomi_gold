@@ -987,7 +987,6 @@ static s32 cmdq_sec_fill_iwc_msg(struct cmdq_sec_context *context,
 	}
 
 	iwc_msg->command.thread = thrd_idx;
-	iwc_msg->command.hwid = cmdq->hwid;
 	iwc_msg->command.scenario = task->scenario;
 	iwc_msg->command.priority = task->pkt->priority;
 	iwc_msg->command.engineFlag = task->engineFlag;
@@ -2119,23 +2118,24 @@ static s32 cmdq_sec_prealloc_mem(void)
 
 	np = of_find_node_by_name(NULL, node_name);
 	if (!np) {
-		cmdq_err("failed to find %s node pre-alloc fail", node_name);
-		return -EINVAL;
-	}
+		/* device trees from before this node have one secure GCE */
+		gce_core_num = 1;
+		gce_ena_sec[0] = 1;
+	} else {
+		ret = of_property_read_u32(np, "gce-core-num", &gce_core_num);
+		if (ret) {
+			cmdq_err("failed to read gce-core-num property, pre-alloc fail");
+			return -EINVAL;
+		}
 
-	ret = of_property_read_u32(np, "gce-core-num", &gce_core_num);
-	if (ret) {
-		cmdq_err("failed to read gce-core-num property, pre-alloc fail");
-		return -EINVAL;
-	}
+		ret = of_property_read_u32_array(np, "sec-cmdq-enable", gce_ena_sec, gce_core_num);
+		if (ret) {
+			cmdq_err("failed to read sec-cmdq-enable property, pre-alloc fail");
+			return -EINVAL;
+		}
 
-	ret = of_property_read_u32_array(np, "sec-cmdq-enable", gce_ena_sec, gce_core_num);
-	if (ret) {
-		cmdq_err("failed to read sec-cmdq-enable property, pre-alloc fail");
-		return -EINVAL;
+		of_node_put(np);
 	}
-
-	of_node_put(np);
 
 
 	for (i = 0; i < gce_core_num; i++) {
@@ -2244,16 +2244,16 @@ static void cmdq_sec_trigger_late_init(void)
 	if (!is_probe) {
 		np = of_find_node_by_name(NULL, node_name);
 		if (!np) {
-			cmdq_err("failed to find %s node pre-alloc fail", node_name);
-			return;
+			/* device trees from before this node have one GCE */
+			gce_core_num = 1;
+		} else {
+			ret = of_property_read_u32(np, "gce-core-num", &gce_core_num);
+			of_node_put(np);
+			if (ret) {
+				cmdq_err("failed to read gce-core-num property, pre-alloc fail");
+				return;
+			}
 		}
-
-		ret = of_property_read_u32(np, "gce-core-num", &gce_core_num);
-		if (ret) {
-			cmdq_err("failed to read gce-core-num property, pre-alloc fail");
-			return;
-		}
-		of_node_put(np);
 	}
 
 	if (gce_core_num != g_cmdq_cnt)

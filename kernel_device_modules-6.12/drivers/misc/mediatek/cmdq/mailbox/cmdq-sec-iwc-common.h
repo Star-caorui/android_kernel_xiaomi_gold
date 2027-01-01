@@ -249,7 +249,6 @@ struct iwcCmdqCommand_t {
 	uint32_t commandSize;
 	uint64_t engineFlag;
 	uint32_t pVABase[CMDQ_IWC_MAX_CMD_LENGTH];
-	uint8_t hwid;
 
 	/* exec order data */
 	uint32_t waitCookie; /* [IN] index in thread's task list,
