@@ -26,6 +26,10 @@
 #include "mtk_drm_helper.h"
 #include "platform/mtk_drm_platform.h"
 #include "mtk_disp_pq_helper.h"
+#ifdef CONFIG_MI_DISP
+#include "mi_disp/mi_disp_feature.h"
+#include "mi_disp/mi_dsi_display.h"
+#endif
 
 #ifdef CONFIG_LEDS_MTK_MODULE
 #define CONFIG_LEDS_BRIGHTNESS_CHANGED
@@ -518,6 +522,11 @@ void disp_ccorr_notify_backlight_changed(struct mtk_ddp_comp *comp, int bl_1024,
 		return;
 
 	DDPINFO("%s: bl:%d, nits:%d\n", __func__, bl_1024, panel_nits);
+#ifdef CONFIG_MI_DISP
+	/* gold's light sensor is under the panel; its sensor service compensates with this */
+	mi_disp_feature_event_notify_by_type(mi_get_disp_id("primary"), MI_DISP_EVENT_BACKLIGHT,
+		sizeof(bl_1024), bl_1024);
+#endif
 
 	if (primary_data->led_type == TYPE_ATOMIC)
 		return;
