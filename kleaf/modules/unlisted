@@ -1,0 +1,9 @@
+coresight-dummy.ko
+coresight-etm4x.ko
+coresight-funnel.ko
+coresight-replicator.ko
+coresight-tmc.ko
+coresight.ko
+leds-pwm.ko
+pwrseq_simple.ko
+thermal-generic-adc.ko
