@@ -9503,7 +9503,9 @@ void wlanInitFeatureOptionImpl(struct ADAPTER *prAdapter, uint8_t *pucKey)
 			60, FEATURE_TO_CUSTOMER);
 
 	INIT_UINT(prWifiVar->ucGetRxRateMode, "GetRxRateMode",
-			FEATURE_RATE_MODE_MAX, FEATURE_TO_CUSTOMER);
+			/* only connac3x fills the records the others read */
+			CFG_SUPPORT_CONNAC3X ? FEATURE_RATE_MODE_MAX :
+			FEATURE_RATE_MODE_DISABLED, FEATURE_TO_CUSTOMER);
 
 #if CFG_SUPPORT_BAR_DELAY_INDICATION
 	INIT_UINT(prWifiVar->fgBARDelayIndicationEn,
