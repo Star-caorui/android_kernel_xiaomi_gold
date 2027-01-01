@@ -14323,7 +14323,9 @@ void mtk_crtc_all_layer_off(struct mtk_drm_crtc *mtk_crtc, struct cmdq_pkt *cmdq
 			priv->data->mmsys_id == MMSYS_MT6765 ||
 			priv->data->mmsys_id == MMSYS_MT6768)
 			DDPMSG("keep first layer for OVLs\n");
-		else if(mtk_crtc->last_blender && comp == mtk_crtc->first_blender)
+		else if (!mtk_crtc->first_blender ||
+			(mtk_crtc->last_blender && comp == mtk_crtc->first_blender))
+			/* without blenders only the first OVL has the logo, as on 6.6 */
 			keep_first_layer = false;
 	}
 
