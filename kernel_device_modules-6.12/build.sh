@@ -27,17 +27,18 @@ fi
 KLEAF_DIST_TARGET=//${DEVICE_MODULES_DIR}:${PROJECT}_${build_scope}_dist.${MODE}
 KLEAF_OUT=("--output_user_root=${OUT_DIR} --output_base=${OUT_DIR}/bazel/output_user_root/output_base")
 KLEAF_ARGS=("${DEBUG_ARGS} ${SANDBOX_ARGS} \
-	--experimental_writable_outputs --allow_ddk_unsafe_headers=1 --workaround_btrfs_b292212788 \
+	--experimental_writable_outputs --allow_ddk_unsafe_headers=1 --workaround_btrfs_b292212788 --config=stamp \
 	--//build/bazel_mgk_rules:kernel_version=${KERNEL_VERSION_NUM} \
   --experimental_optimize_ddk_config_actions
   --user_ddk_unsafe_headers=//${DEVICE_MODULES_DIR}:mtk_use_gki_unsafe_headers" )
 
-
+# --nokmi_symbol_list_violations_check: that check is for the GKI modules the kernel build here makes again, unsigned,
+# which are not used (Google's own are). gold's modules are checked by kleaf/check-modules.py.
 set -x
 (
   tools/bazel ${KLEAF_OUT} build ${KLEAF_ARGS} ${KLEAF_BUILD_TARGET}
   tools/bazel ${KLEAF_OUT} run ${KLEAF_ARGS} \
-	--nokmi_symbol_list_violations_check ${KLEAF_DIST_TARGET} -- --dist_dir=${OUT_DIR}/dist
+	--nokmi_symbol_list_violations_check ${KLEAF_DIST_TARGET} -- --destdir=${OUT_DIR}/dist
 )
 set +x
 
