@@ -285,9 +285,7 @@ void kbasep_complete_triggered_soft_events(struct kbase_context *kctx, u64 evt)
 	}
 
 	if (cancel_timer)
-#ifdef CONFIG_MALI_FENCE_DEBUG
 		del_timer(&kctx->soft_job_timeout);
-#endif
 	spin_unlock_irqrestore(&kctx->waiting_soft_jobs_lock, lflags);
 }
 
