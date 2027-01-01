@@ -383,7 +383,7 @@ static void audio_boost_work(struct work_struct *work_struct)
 	audio_boost_inst.request_func = __request_empty;
 	USB_BOOST_NOTICE("audio_boost, begin of work\n");
 	audio_core_hold();
-	audio_freq_hold();
+	/* no CPU frequency floor for USB audio on gold, the scheduler decides */
 
 	while (1) {
 		int timeout;
@@ -399,7 +399,6 @@ static void audio_boost_work(struct work_struct *work_struct)
 	}
 
 	audio_core_release();
-	audio_freq_release();
 	audio_boost_inst.request_func = __request_audio;
 	USB_BOOST_NOTICE("audio_boost, end of work\n");
 }
