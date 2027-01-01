@@ -380,6 +380,16 @@ struct CMD_CHANNEL_POWER_LIMIT {
 	uint8_t ucFlag; /*Not used in driver*/
 	uint8_t ucValid;
 };
+
+/* PWR_LIMIT_TYPE_COMP_11AC, the format MT6833's firmware takes */
+struct CMD_CHANNEL_POWER_LIMIT_V1 {
+	uint8_t ucCentralCh;
+	int8_t cPwrLimitCCK;
+	int8_t acPwrLimit[8]; /* 20L, 20H, 40L, 40H, 80L, 80H, 160L, 160H */
+	uint8_t ucFlag; /*Not used in driver*/
+	uint8_t ucValid;
+};
+
 struct CMD_CHANNEL_POWER_LIMIT_HE { /*HE SU design*/
 	uint8_t ucCentralCh;
 	int8_t cPwrLimitRU26L; /* MCS0~4 */
