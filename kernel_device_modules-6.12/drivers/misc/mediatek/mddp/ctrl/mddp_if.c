@@ -171,7 +171,9 @@ int32_t mddp_on_activate(enum mddp_app_type_e type,
 	mddp_sm_on_event(app, MDDP_EVT_FUNC_ACT);
 	mddp_sm_wait(app, MDDP_EVT_FUNC_ACT);
 	mddp_u_set_wan_iface(ul_dev_name);
-	wait_for_completion(&app->work_comp);
+	/* not every state completes it */
+	if (!wait_for_completion_timeout(&app->work_comp, msecs_to_jiffies(1000)))
+		MDDP_C_LOG(MDDP_LL_NOTICE, "%s: type(%d) timeout\n", __func__, type);
 
 	return 0;
 }
@@ -200,7 +202,9 @@ int32_t mddp_on_deactivate(enum mddp_app_type_e type)
 	mddp_sm_wait_pre(app);
 	mddp_sm_on_event(app, MDDP_EVT_FUNC_DEACT);
 	mddp_sm_wait(app, MDDP_EVT_FUNC_DEACT);
-	wait_for_completion(&app->work_comp);
+	/* not every state completes it */
+	if (!wait_for_completion_timeout(&app->work_comp, msecs_to_jiffies(1000)))
+		MDDP_C_LOG(MDDP_LL_NOTICE, "%s: type(%d) timeout\n", __func__, type);
 
 	return 0;
 }
