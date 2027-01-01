@@ -61,6 +61,7 @@ int pe50_get_log_level(void)
 #define PE50_VBATOVP_RATIO	110
 #define PE50_IBATOCP_RATIO	110
 #define PE50_ITAOCP_RATIO	110
+#define PE50_ITA_IBUSOCP	3100	/* mA */
 #define PE50_IBUSUCPF_RECHECK		250	/* mA */
 /*N17 code for HQ-291625 by miaozhichao at 2023/04/26 */
 #define PE50_VBUS_CALI_THRESHOLD	200	/* mV */
@@ -1253,8 +1254,12 @@ static int pe50_set_dvchg_protection(struct pe50_algo_info *info)
 		}
 	}
 
-	/* IBUSOCP */
-	ibusocp = pe50_get_dvchg_ibusocp(info, ita_lmt);
+	/*
+	 * IBUSOCP: where every charge starts, and not lower with the limit.
+	 * This runs before the TA is asked for less, so a threshold from a
+	 * lowered limit sits on the current still flowing and trips.
+	 */
+	ibusocp = pe50_get_dvchg_ibusocp(info, PE50_ITA_IBUSOCP);
 	ret = pe50_hal_set_ibusocp(info->alg, DVCHG1, ibusocp);
 	if (ret < 0) {
 		PE50_ERR("set ibusocp fail(%d)\n", ret);
