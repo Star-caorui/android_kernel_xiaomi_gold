@@ -976,7 +976,7 @@
 #define SCAN_CMD_EXT_SSID_NUM                   (6)
 #define SCAN_CMD_EXT_CHNL_NUM                   (32)
 #endif
-#define CFG_SCAN_OOB_MAX_NUM                    (10)
+#define CFG_SCAN_OOB_MAX_NUM                    (4)
 #define CFG_SCAN_SSID_MAX_NUM (SCAN_CMD_SSID_NUM+SCAN_CMD_EXT_SSID_NUM)
 #define MAXIMUM_OPERATION_CHANNEL_LIST (SCAN_CMD_CHNL_NUM+SCAN_CMD_EXT_CHNL_NUM)
 #define MAX_SHORT_SSID_LEN                      (4)
@@ -1725,7 +1725,7 @@
 #define AOSP_LLS_V1_SINGLE_INTERFACE 0
 #endif
 
-#define CFG_REPORT_TX_RATE_FROM_LLS 1
+#define CFG_REPORT_TX_RATE_FROM_LLS 0
 /*------------------------------------------------------------------------------
  * Flags for prepare the FW compile flag
  *------------------------------------------------------------------------------

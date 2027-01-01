@@ -5445,8 +5445,27 @@ void nicEventMicErrorInfo(struct ADAPTER *prAdapter,
 void nicEventScanDone(struct ADAPTER *prAdapter,
 		      struct WIFI_EVENT *prEvent)
 {
-	scnEventScanDone(prAdapter,
-			 (struct EVENT_SCAN_DONE *) (prEvent->aucBuffer), TRUE);
+	/*
+	 * MT6833's firmware sends this event without aucChannelUtilVal, and
+	 * everything after that field comes earlier.
+	 */
+	struct EVENT_SCAN_DONE rDone = {0};
+	const uint32_t u4Head = OFFSET_OF(struct EVENT_SCAN_DONE,
+					  aucChannelUtilVal);
+	const uint32_t u4Tail = OFFSET_OF(struct EVENT_SCAN_DONE,
+					  u4ScanDurBcnCnt2G4);
+	const uint32_t u4Len = u4Head + sizeof(rDone) - u4Tail;
+
+	if (prEvent->u2PacketLength < sizeof(*prEvent) + u4Len) {
+		DBGLOG(SCN, WARN, "scan done event too short: %u\n",
+		       prEvent->u2PacketLength);
+		return;
+	}
+
+	kalMemCopy(&rDone, prEvent->aucBuffer, u4Head);
+	kalMemCopy((uint8_t *)&rDone + u4Tail, prEvent->aucBuffer + u4Head,
+		   sizeof(rDone) - u4Tail);
+	scnEventScanDone(prAdapter, &rDone, TRUE);
 }
 
 void nicEventSchedScanDone(struct ADAPTER *prAdapter,

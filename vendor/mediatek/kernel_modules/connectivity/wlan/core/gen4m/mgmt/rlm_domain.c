@@ -12315,6 +12315,34 @@ void rlmDomainShowPwrLimitPerCh(char *message,
 
 
 #if (CFG_SUPPORT_PWR_LMT_EMI == 0)
+/*
+ * MT6833's firmware is the one of the 6.6 driver and knows the limits only as
+ * PWR_LIMIT_TYPE_COMP_11AC: one value for CCK and none for OFDM. Each entry
+ * gets shorter, so this can be done in place.
+ */
+static void rlmDomainPwrLimitToV1(
+	struct CMD_SET_COUNTRY_CHANNEL_POWER_LIMIT *prCmd)
+{
+	struct CMD_CHANNEL_POWER_LIMIT_V1 *prV1 =
+		(struct CMD_CHANNEL_POWER_LIMIT_V1 *)prCmd->u.rChannelPowerLimit;
+	struct CMD_CHANNEL_POWER_LIMIT rV2;
+	uint8_t i;
+
+	BUILD_BUG_ON(sizeof(struct CMD_CHANNEL_POWER_LIMIT_V1) != 12);
+
+	for (i = 0; i < prCmd->ucNum; i++) {
+		rV2 = prCmd->u.rChannelPowerLimit[i];
+		prV1[i].ucCentralCh = rV2.ucCentralCh;
+		prV1[i].cPwrLimitCCK = min_t(int8_t, rV2.cPwrLimitCCK_L,
+					     rV2.cPwrLimitCCK_H);
+		kalMemCopy(prV1[i].acPwrLimit, &rV2.cPwrLimit20L,
+			   sizeof(prV1[i].acPwrLimit));
+		prV1[i].ucFlag = rV2.ucFlag;
+		prV1[i].ucValid = rV2.ucValid;
+	}
+	prCmd->ucLimitType = PWR_LIMIT_TYPE_COMP_11AC;
+}
+
 void rlmDomainSendPwrLimitCmd(struct ADAPTER *prAdapter)
 {
 	struct CMD_SET_COUNTRY_CHANNEL_POWER_LIMIT *prCmd = NULL;
@@ -13008,6 +13036,7 @@ void rlmDomainSendPwrLimitCmd(struct ADAPTER *prAdapter)
 
 	/* Update domain info to chip */
 	if (prCmd->ucNum <= MAX_CMD_SUPPORT_CHANNEL_NUM) {
+		rlmDomainPwrLimitToV1(prCmd);
 		rStatus = wlanSendSetQueryCmd(prAdapter,	/* prAdapter */
 				CMD_ID_SET_COUNTRY_POWER_LIMIT,	/* ucCID */
 				TRUE,	/* fgSetQuery */
