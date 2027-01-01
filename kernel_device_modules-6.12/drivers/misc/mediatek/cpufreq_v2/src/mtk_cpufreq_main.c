@@ -1248,6 +1248,8 @@ static int _mt_cpufreq_init(struct cpufreq_policy *policy)
 	cpu_dev = get_cpu_device(policy->cpu);
 
 	policy->cpuinfo.transition_latency = 1000;
+	/* 6.12 derives 1 us from the latency; keep the 1 ms of 6.6 */
+	policy->transition_delay_us = 1000;
 
 #ifdef CPU_DVFS_NOT_READY
 	return 0;
