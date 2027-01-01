@@ -2318,7 +2318,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 			dma_unmap_single(i2c->dev, rpaddr,
 					 msgs->len, DMA_FROM_DEVICE);
 			if (dma_realign_buffer) {
-				memcpy(dma_safe_msg_buf, dma_realign_buffer, msgs->len);
+				memcpy(dma_safe_msg_buf, dma_rd_buf, msgs->len);
 				kfree(dma_realign_buffer);
 				dma_realign_buffer = NULL;
 			}
@@ -2333,7 +2333,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 					 DMA_FROM_DEVICE);
 
 			if (dma_realign_buffer) {
-				memcpy(dma_safe_msg_buf, dma_realign_buffer, (msgs + 1)->len);
+				memcpy(dma_safe_msg_buf, dma_rd_buf, (msgs + 1)->len);
 				kfree(dma_realign_buffer);
 				dma_realign_buffer = NULL;
 			}
@@ -2432,6 +2432,7 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 	u8 *dma_multi_wr_buf;
 	struct i2c_msg multi_msg[1];
 	struct mtk_i2c *i2c = i2c_get_adapdata(adap);
+	bool use_rpm = i2c->ch_offset_i2c != i2c->i2c_offset_scp;
 
 	if (i2c->wake_scp_check_en) {
 		if (scp_wake.count == 0)
@@ -2443,9 +2444,22 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 		}
 	}
 
-	if (i2c->ch_offset_i2c != i2c->i2c_offset_scp) {
+	if (use_rpm) {
 		ret = pm_runtime_get_sync(i2c->dev);
-		if (ret < 0) {
+		if (ret == -EACCES) {
+			/*
+			 * Runtime PM is off between suspend_late and resume_early, but
+			 * the interrupt that woke the system is handled in between:
+			 * switch the clock for this transfer directly.
+			 */
+			pm_runtime_put_noidle(i2c->dev);
+			use_rpm = false;
+			ret = mtk_i2c_clock_enable(i2c);
+			if (ret) {
+				dev_info(i2c->dev, "[clk_enable]:i2c clock enable failed.\n");
+				goto err_clk;
+			}
+		} else if (ret < 0) {
 			pm_runtime_put_noidle(i2c->dev);
 			pr_info("%s: i2c[%d]: get sync fail ret[%d].\n",
 				__func__, i2c->adap.nr, ret);
@@ -2561,7 +2575,7 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 	ret = num;
 
 err_exit:
-	if (i2c->ch_offset_i2c != i2c->i2c_offset_scp) {
+	if (use_rpm) {
 		pm_runtime_mark_last_busy(i2c->dev);
 		pm_runtime_put_autosuspend(i2c->dev);
 	} else
