@@ -27,6 +27,7 @@
 #include "ufshcd-priv.h"
 
 static struct rpmb_dev *rawdev_ufs_rpmb;
+static ASYNC_DOMAIN(ufs_mtk_rpmb_domain);
 static int ufs_mtk_rpmb_cmd_seq(struct device *dev,
 				struct rpmb_cmd *cmds,
 				u32 ncmds, u8 region);
@@ -401,11 +402,22 @@ void ufs_mtk_rpmb_init(struct ufs_hba *hba)
 {
 	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
 	ufs_mtk_ise_rpmb_probe(hba);
-	async_schedule(ufs_mtk_rpmb_add, hba);
+	async_schedule_domain(ufs_mtk_rpmb_add, hba, &ufs_mtk_rpmb_domain);
 
 	spin_lock_init(&host->purge_lock);
 	timer_setup(&host->purge_timer, ufs_mtk_rpmb_purge_timer_cb, 0);
 
 }
 EXPORT_SYMBOL_GPL(ufs_mtk_rpmb_init);
+
+/* Let ufs_mtk_rpmb_add() stop waiting for LUNs, and wait until it is done. */
+void ufs_mtk_rpmb_exit(struct ufs_hba *hba)
+{
+	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+
+	complete_all(&host->luns_added);
+	async_synchronize_full_domain(&ufs_mtk_rpmb_domain);
+	timer_delete_sync(&host->purge_timer);
+}
+EXPORT_SYMBOL_GPL(ufs_mtk_rpmb_exit);
 

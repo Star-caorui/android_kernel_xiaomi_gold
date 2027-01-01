@@ -233,6 +233,7 @@ struct ufs_mtk_dbg {
 int ufs_mtk_dbg_tp_register(struct ufs_hba *hba);
 void ufs_mtk_dbg_tp_unregister(struct ufs_hba *hba);
 int ufs_mtk_dbg_register(struct ufs_hba *hba);
+void ufs_mtk_dbg_unregister(struct ufs_hba *hba);
 extern void ufs_mtk_dbg_dump(struct ufs_hba *hba, u32 latest_cnt);
 void ufs_mtk_dbg_l2_dump(struct ufs_hba *hba);
 int ufs_mtk_cali_hold(void);
@@ -258,6 +259,7 @@ void ufs_mtk_eh_unipro_set_lpm(struct ufs_hba *hba, int ret);
 #define ufs_mtk_dbg_dump(...)
 #define ufs_mtk_dbg_l2_dump(...)
 #define ufs_mtk_dbg_register(...)
+#define ufs_mtk_dbg_unregister(...)
 #define ufs_mtk_eh_abort(...)
 #define ufs_mtk_eh_err_cnt(...)
 #define ufs_mtk_eh_unipro_set_lpm(...)
