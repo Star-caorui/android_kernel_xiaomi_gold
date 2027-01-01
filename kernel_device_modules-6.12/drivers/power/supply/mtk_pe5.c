@@ -68,6 +68,8 @@ int pe50_get_log_level(void)
 #define PE50_INIT_POLLING_INTERVAL	0	/* ms */
 #define PE50_CV_POLLING_INTERVAL	500	/* ms */
 #define PE50_INIT_RETRY_MAX		3
+#define PE50_RESTART_WAIT_MS		15000	/* ms */
+#define PE50_RESTART_CALM_MS		300000	/* ms */
 #define PE50_MEASURE_R_RETRY_MAX	3
 #define PE50_MEASURE_R_AVG_TIMES	10
 #define PE50_VSYS_UPPER_BOUND            4700    /* mV */
@@ -155,6 +157,7 @@ static const struct pe50_algo_desc algo_desc_defval = {
 struct pe50_stop_info {
 	bool hardreset_ta;
 	bool reset_ta;
+	bool detach;
 };
 
 static inline enum chg_idx to_chgidx(enum pe50_dvchg_role role)
@@ -1495,6 +1498,26 @@ static int pe50_send_notification(struct pe50_algo_info *info,
 	return srcu_notifier_call_chain(&info->alg->evt_nh, val, notify);
 }
 
+/*
+ * The charger starts PE5.0 again as soon as it has stopped, whatever stopped
+ * it, and a TA that is hard reset on each failed start never recovers. So wait
+ * 15 s after any stop, and 30, 60, then 120 s when more follow. The count
+ * starts over 5 minutes after the last wait, not on a plug-out, because a hard
+ * reset can look like one.
+ */
+static void pe50_wait_before_restart(struct pe50_algo_data *data)
+{
+	ktime_t now = ktime_get_boottime();
+	u32 wait_ms;
+
+	if (ktime_ms_delta(now, data->restart_time) > PE50_RESTART_CALM_MS)
+		data->stop_cnt = 0;
+	wait_ms = PE50_RESTART_WAIT_MS << min_t(u32, data->stop_cnt, 3);
+	data->stop_cnt++;
+	data->restart_time = ktime_add_ms(now, wait_ms);
+	PE50_INFO("stop #%u, no restart for %ums\n", data->stop_cnt, wait_ms);
+}
+
 /* Stop PE5.0 charging and reset parameter */
 static int pe50_stop(struct pe50_algo_info *info,
 		     struct pe50_stop_info *sinfo)
@@ -1509,6 +1532,8 @@ static int pe50_stop(struct pe50_algo_info *info,
 		.evt = EVT_ALGO_STOP,
 	};
 	bool do_reset = false;
+	bool external_stop = atomic_read(&data->stop_algo);
+	bool in_cc_cv = data->state == PE50_ALGO_CC_CV;
 	bool was_dvchg_en = data->is_dvchg_en[PE50_DVCHG_MASTER] ||
 			    data->is_dvchg_en[PE50_DVCHG_SLAVE];
 	bool was_ta_ready = data->ta_ready;
@@ -1587,8 +1612,15 @@ static int pe50_stop(struct pe50_algo_info *info,
 	mutex_lock(&data->notify_lock);
 	do_reset = !(data->notify & PE50_RESET_NOTIFY);
 	mutex_unlock(&data->notify_lock);
+	/*
+	 * Not when the charger asked for it or the plug was pulled. Before
+	 * CC_CV a detach counts: a TA that hard resets itself looks like that.
+	 */
+	if (!external_stop && !(sinfo->detach && in_cc_cv))
+		pe50_wait_before_restart(data);
 	if (do_reset) {
-		if (sinfo->hardreset_ta) {
+		if (sinfo->hardreset_ta && !external_stop &&
+		    data->stop_cnt <= 1) {
 			pe50_hal_send_ta_hardreset(info->alg);
 		} else if (sinfo->reset_ta) {
 /*N17 code for HQ-319272 by yeyinzi at 2023/08/19 start*/
@@ -4117,6 +4149,7 @@ static int pe50_notify_detach_hdlr(struct pe50_algo_info *info)
 	struct pe50_stop_info sinfo = {
 		.reset_ta = false,
 		.hardreset_ta = false,
+		.detach = true,
 	};
 
 	PE50_INFO("++\n");
@@ -4572,6 +4605,11 @@ static int pe50_is_algo_ready(struct chg_alg_device *alg)
 		}
 	}
 
+	if (ktime_before(ktime_get_boottime(), data->restart_time)) {
+		ret = ALG_NOT_READY;
+		goto out;
+	}
+
 	if (!pe50_algo_safety_check(info)) {
 		ret = ALG_NOT_READY;
 		goto out;
@@ -4601,6 +4639,10 @@ static int pe50_start_algo(struct chg_alg_device *alg)
 		ret = ALG_INIT_FAIL;
 		goto out;
 	}
+	if (ktime_before(ktime_get_boottime(), data->restart_time)) {
+		ret = ALG_NOT_READY;
+		goto out;
+	}
 	pe50_hal_enable_sw_vbusovp(alg, false);
 	ret = pe50_start(info);
 	if (ret < 0) {
@@ -4621,6 +4663,7 @@ static int pe50_plugout_reset(struct chg_alg_device *alg)
 	struct pe50_stop_info sinfo = {
 		.reset_ta = false,
 		.hardreset_ta = false,
+		.detach = true,
 	};
 
 	mutex_lock(&data->lock);
