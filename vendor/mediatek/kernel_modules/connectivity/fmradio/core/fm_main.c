@@ -2403,6 +2403,10 @@ signed int fm_ops_register(void)
 	if (ret != 0)
 		goto end;
 
+	/* fm_link_setup() ran before the operations were there */
+	if (fm_wcn_ops.ei.wmt_msgcb_reg)
+		fm_wcn_ops.ei.wmt_msgcb_reg((void *)fm_wholechip_rst_cb);
+
 	WCN_DBG(FM_NTC | MAIN, "fm ops registered\n");
 end:
 	return ret;
