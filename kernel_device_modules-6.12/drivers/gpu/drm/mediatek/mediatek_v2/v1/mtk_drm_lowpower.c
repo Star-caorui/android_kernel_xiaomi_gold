@@ -1843,7 +1843,8 @@ int mtk_drm_idlemgr_init(struct drm_crtc *crtc, int index)
 	idlemgr->idlemgr_task =
 			kthread_create(mtk_drm_idlemgr_monitor_thread, crtc, name);
 	init_waitqueue_head(&idlemgr->idlemgr_wq);
-	atomic_set(&idlemgr->idlemgr_task_active, 1);
+	/* idle only after the first enable, through mtk_drm_set_idlemgr() */
+	atomic_set(&idlemgr->idlemgr_task_active, 0);
 	wake_up_process(idlemgr->idlemgr_task);
 
 	snprintf(name, LEN, "dis_ki-%d", index);

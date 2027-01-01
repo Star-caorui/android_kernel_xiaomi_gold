@@ -4241,6 +4241,10 @@ static const struct mtk_addon_module_data addon_dsc1_data[] = {
 	{DSC_1, ADDON_AFTER, DDP_COMPONENT_OVL0_2L},
 };
 
+static const struct mtk_addon_module_data mt6833_addon_wdma0_data_v2[] = {
+	{DISP_WDMA0, ADDON_AFTER, DDP_COMPONENT_OVL0_2L},
+};
+
 static const struct mtk_addon_scenario_data mt6779_addon_main[ADDON_SCN_NR] = {
 		[NONE] = {
 
@@ -5284,6 +5288,16 @@ static const struct mtk_addon_scenario_data mt6833_addon_main[ADDON_SCN_NR] = {
 		[TWO_SCALING] = {
 				.module_num = ARRAY_SIZE(addon_rsz_data),
 				.module_data = addon_rsz_data,
+				.hrt_type = HRT_TB_TYPE_GENERAL1,
+			},
+		[WDMA_WRITE_BACK] = {
+				.module_num = ARRAY_SIZE(addon_wdma0_data),
+				.module_data = addon_wdma0_data,
+				.hrt_type = HRT_TB_TYPE_GENERAL1,
+			},
+		[WDMA_WRITE_BACK_OVL] = {
+				.module_num = ARRAY_SIZE(mt6833_addon_wdma0_data_v2),
+				.module_data = mt6833_addon_wdma0_data_v2,
 				.hrt_type = HRT_TB_TYPE_GENERAL1,
 			},
 };
@@ -9599,7 +9613,8 @@ static int mtk_drm_pm_notifier(struct notifier_block *notifier, unsigned long pm
 
 	switch (pm_event) {
 	case PM_SUSPEND_PREPARE:
-		if (atomic_read(&priv->kernel_pm.wakelock_cnt) != 0) {
+		if (priv->data->mmsys_id != MMSYS_MT6833 &&
+			atomic_read(&priv->kernel_pm.wakelock_cnt) != 0) {
 			DDPMSG("%s PM_SUSPEND_PREPARE but wakelock is held, interrupt the suspend flow\n", __func__);
 			return NOTIFY_BAD;
 		}

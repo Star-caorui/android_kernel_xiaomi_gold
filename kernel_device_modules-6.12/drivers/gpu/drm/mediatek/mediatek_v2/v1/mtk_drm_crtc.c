@@ -6084,6 +6084,7 @@ void _mtk_crtc_atmoic_addon_module_connect(
 		priv->data->mmsys_id != MMSYS_MT6765 &&
 		priv->data->mmsys_id != MMSYS_MT6789 &&
 		priv->data->mmsys_id != MMSYS_MT6853 &&
+		priv->data->mmsys_id != MMSYS_MT6833 &&
 		priv->data->mmsys_id != MMSYS_MT6781 &&
 		priv->data->mmsys_id != MMSYS_MT6885 &&
 		priv->data->mmsys_id != MMSYS_MT6855 &&
@@ -22539,6 +22540,7 @@ int mtk_drm_crtc_create(struct drm_device *drm_dev,
 		priv->data->mmsys_id == MMSYS_MT6789 ||
 		priv->data->mmsys_id == MMSYS_MT6885 ||
 		priv->data->mmsys_id == MMSYS_MT6853 ||
+		priv->data->mmsys_id == MMSYS_MT6833 ||
 		priv->data->mmsys_id == MMSYS_MT6781 ||
 		priv->data->mmsys_id == MMSYS_MT6895 ||
 		priv->data->mmsys_id == MMSYS_MT6855 ||
