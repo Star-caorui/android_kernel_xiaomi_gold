@@ -203,7 +203,7 @@ static int debug_enable = DEBUG_PERIODIC;
 module_param_named(debug_enable, debug_enable, int, 0600);
 
 static void periodic_debug_handler(struct work_struct *work);
-static int periodic_debug_enable = 1;
+static int periodic_debug_enable = DISABLE_DEBUG;
 static int periodic_debug_delay = 2000;
 module_param_named(periodic_debug_delay, periodic_debug_delay, int, 0600);
 static DECLARE_DELAYED_WORK(periodic_debug, periodic_debug_handler);
@@ -279,11 +279,11 @@ static void periodic_debug_handler(struct work_struct *work)
 	unsigned int need_cpus[MAX_CLUSTERS];
 	int gas_enable = 0;
 
-	mod_delayed_work(system_power_efficient_wq,
-			&periodic_debug, msecs_to_jiffies(periodic_debug_delay));
-
 	if (periodic_debug_enable == DISABLE_DEBUG)
 		return;
+
+	mod_delayed_work(system_power_efficient_wq,
+			&periodic_debug, msecs_to_jiffies(periodic_debug_delay));
 
 #if IS_ENABLED(CONFIG_MTK_SCHED_GROUP_AWARE)
 	gas_enable = get_top_grp_aware();
@@ -3320,8 +3320,9 @@ static int __init core_ctl_init(void)
 		pr_info("%s: Could not register register_pt_isolate_cb\n", TAG);
 
 	/* start periodic debug msg */
-	mod_delayed_work(system_power_efficient_wq,
-			&periodic_debug, msecs_to_jiffies(periodic_debug_delay));
+	if (periodic_debug_enable > DISABLE_DEBUG)
+		mod_delayed_work(system_power_efficient_wq,
+				&periodic_debug, msecs_to_jiffies(periodic_debug_delay));
 	initialized = true;
 	return 0;
 
