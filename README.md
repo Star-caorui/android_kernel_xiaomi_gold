@@ -115,7 +115,7 @@ Each build's commit message and tag say which commit of `6.12-android16` and whi
 
 ## Building it yourself
 
-You need `repo` and about 40 GB of free disk. Most of that is Google's compilers and build tools, which the build
+You need `repo` and about 25 GB of free disk. Most of that is Google's compilers and build tools, which the build
 requires so that the modules are built with the same compiler as Google's kernel.
 
 ```sh

@@ -5,7 +5,7 @@
   
   <default remote="aosp" revision="main-kernel-2025" sync-j="4"/>
   
-  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="0c50e6d8356531469c63e222cb225cf38929e554" upstream="refs/heads/6.12-android16" dest-branch="refs/heads/6.12-android16" sync-c="true">
+  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="19e50e29040b2071095abccdf57479d56801e40b" upstream="refs/heads/6.12-android16" dest-branch="refs/heads/6.12-android16" sync-c="true">
     <linkfile src="kleaf/build_mgk_64_k612.sh" dest="build_mgk_64_k612.sh"/>
     <linkfile src="kernel_device_modules-6.12" dest="kernel_device_modules-6.12"/>
     <linkfile src="vendor/mediatek/kernel_modules" dest="vendor/mediatek/kernel_modules"/>
@@ -44,10 +44,17 @@
   <project name="platform/external/zopfli" path="external/zopfli" revision="610a2d4f13c64608d21b083177838368c9fcb1cc"/>
   <project name="platform/prebuilts/build-tools" path="prebuilts/build-tools" revision="574765b494f226284968a8d156437e4c932aad61" clone-depth="1"/>
   <project name="platform/prebuilts/clang-tools" path="prebuilts/clang-tools" revision="c03d5bc912878cdcbdc38fcb003e94116b978956" clone-depth="1"/>
-  <project name="platform/prebuilts/clang/host/linux-x86" path="prebuilts/clang/host/linux-x86" revision="77c95e8253c2c82ffd4fee92c0ad9f5ac1e8ca04" clone-depth="1"/>
+  <project name="platform/prebuilts/clang/host/linux-x86" path="prebuilts/clang/host/linux-x86" revision="77c95e8253c2c82ffd4fee92c0ad9f5ac1e8ca04" clone-depth="1">
+    <sparse-path path="clang-r536225"/>
+    <sparse-path path="kleaf"/>
+  </project>
   <project name="platform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" path="prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" revision="81777ac458f7a91041c810dff65d1cdf3f41d790" clone-depth="1"/>
   <project name="platform/prebuilts/jdk/jdk11" path="prebuilts/jdk/jdk11" revision="b43dc974b874d58e939c51c774276d3ed173e4e1" clone-depth="1"/>
-  <project name="platform/prebuilts/rust" path="prebuilts/rust" revision="5c78b1e636b2bf68d46a6980437590fddca64147" clone-depth="1"/>
+  <project name="platform/prebuilts/rust" path="prebuilts/rust" revision="5c78b1e636b2bf68d46a6980437590fddca64147" clone-depth="1">
+    <sparse-path path="linux-x86/1.82.0.p2"/>
+  </project>
   <project name="platform/system/tools/mkbootimg" path="tools/mkbootimg" revision="167f905b0c2bf311fedb039e8b30840176750ae8"/>
-  <project name="toolchain/prebuilts/ndk/r26" path="prebuilts/ndk-r26" revision="e535051ebc04204cec44bde38f62385d63180388" clone-depth="1"/>
+  <project name="toolchain/prebuilts/ndk/r26" path="prebuilts/ndk-r26" revision="e535051ebc04204cec44bde38f62385d63180388" clone-depth="1">
+    <sparse-path path="toolchains/llvm/prebuilt/linux-x86_64/sysroot"/>
+  </project>
 </manifest>
