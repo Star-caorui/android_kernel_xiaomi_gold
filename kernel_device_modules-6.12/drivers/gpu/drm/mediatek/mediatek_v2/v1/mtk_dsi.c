@@ -3842,10 +3842,10 @@ void DSI_Config_VDO_Timing_with_DSC(struct mtk_dsi *dsi)
 	"[DISP]-kernel-%s, ap_tx_total_word_cnt=%d, ap_tx_line_cycle=%d, ap_tx_cycle_time=%d\n",
 	__func__, ap_tx_total_word_cnt, ap_tx_line_cycle, ap_tx_cycle_time);
 
-	writel(t_hsa, dsi->regs + DSI_HSA_WC(dsi->driver_data));
-	writel(t_hbp, dsi->regs + DSI_HBP_WC(dsi->driver_data));
-	writel(t_hfp, dsi->regs + DSI_HFP_WC(dsi->driver_data));
-	writel(t_hbllp, dsi->regs + DSI_BLLP_WC(dsi->driver_data));
+	writel(ALIGN_TO(t_hsa, 4), dsi->regs + DSI_HSA_WC(dsi->driver_data));
+	writel(ALIGN_TO(t_hbp, 4), dsi->regs + DSI_HBP_WC(dsi->driver_data));
+	writel(ALIGN_TO(t_hfp, 4), dsi->regs + DSI_HFP_WC(dsi->driver_data));
+	writel(ALIGN_TO(t_hbllp, 4), dsi->regs + DSI_BLLP_WC(dsi->driver_data));
 }
 
 static void mtk_dsi_config_vdo_timing(struct mtk_dsi *dsi)
@@ -9397,7 +9397,7 @@ void mipi_dsi_dcs_write_gce(struct mtk_dsi *dsi, struct cmdq_pkt *handle,
 	}
 
 	mtk_dsi_power_keep_gce(dsi, handle, true);
-	if (mtk_dsi_is_cmd_mode(&dsi->ddp_comp)) {
+	if (mtk_dsi_is_cmd_mode(&dsi->ddp_comp) || is_bdg_supported()) {
 		mtk_dsi_poll_for_idle(dsi, handle);
 		mtk_dsi_cmdq_gce(dsi, handle, &msg);
 		if (dsi->slave_dsi) {
@@ -12801,8 +12801,7 @@ void mtk_dsi_send_switch_cmd(struct mtk_dsi *dsi,
 	unsigned int i;
 	struct dfps_switch_cmd *dfps_cmd = NULL;
 	struct mtk_panel_params *params = NULL;
-	struct drm_display_mode *old_mode = NULL;
-	old_mode = &(mtk_crtc->avail_modes[cur_mode]);
+
 	if (dsi->ext && dsi->ext->params)
 		params = mtk_crtc->panel_ext->params;
 	else /* can't find panel ext information,stop */
@@ -12816,7 +12815,7 @@ void mtk_dsi_send_switch_cmd(struct mtk_dsi *dsi,
 		if (dfps_cmd->cmd_num == 0)
 			break;
 
-		if (dfps_cmd->src_fps == 0 || drm_mode_vrefresh(old_mode) == dfps_cmd->src_fps)
+		if (dfps_cmd->src_fps == 0 || dst_mode == dfps_cmd->src_fps)
 			mipi_dsi_dcs_write_gce_dyn(dsi, handle, dfps_cmd->para_list,
 				dfps_cmd->cmd_num);
 	}
@@ -14487,6 +14486,9 @@ static void mtk_dsi_vdo_timing_change(struct mtk_dsi *dsi,
 	}
 	if (is_bdg_supported()) {
 		mtk_dsi_vfp_porch_setting_6382(dsi, vfp, handle);
+		if (fps_chg_index & MODE_DSI_VFP)
+			mtk_dsi_send_switch_cmd(dsi, handle, mtk_crtc, src_mode,
+					drm_mode_vrefresh(&adjusted_mode));
 		mtk_dsi_start_vdo_mode(comp, handle, __LINE__);
 		mtk_disp_mutex_trigger(comp->mtk_crtc->mutex[0], handle);
 		mtk_dsi_trigger(comp, handle);

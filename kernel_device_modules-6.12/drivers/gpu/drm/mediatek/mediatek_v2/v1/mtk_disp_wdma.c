@@ -1448,7 +1448,8 @@ static int wdma_config_yuv420(struct mtk_ddp_comp *comp,
 		has_v = 0;
 	}
 
-	wdma->data->sec_set(comp, handle, sec);
+	if (wdma->data->sec_set)
+		wdma->data->sec_set(comp, handle, sec);
 
 	if (disp_mtee_cb.cb != NULL && sec) {
 		disp_mtee_cb.cb(DISP_SEC_ENABLE, 0, NULL, handle, comp, 0,
@@ -1693,7 +1694,8 @@ static void mtk_wdma_config(struct mtk_ddp_comp *comp,
 	mtk_ddp_write(comp, comp->fb->pitches[0],
 		DISP_REG_WDMA_DST_WIN_BYTE, handle);
 
-	wdma->data->sec_set(comp, handle, sec);
+	if (wdma->data->sec_set)
+		wdma->data->sec_set(comp, handle, sec);
 
 	write_dst_addr(comp, handle, 0, addr);
 

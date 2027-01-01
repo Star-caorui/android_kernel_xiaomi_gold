@@ -42,6 +42,7 @@
 #include "mtk_drm_arr.h"
 #include "mtk_drm_drv.h"
 #include "mtk_drm_crtc.h"
+#include "mtk_disp_bdg.h"
 #include "mtk_drm_ddp.h"
 #include "mtk_drm_ddp_comp.h"
 #include "mtk_drm_gem.h"
@@ -3279,8 +3280,17 @@ int mtk_drm_setbacklight(struct drm_crtc *crtc, unsigned int level,
 		&& !(cfg_flag & (0x1<<DISABLE_DYN_ELVSS))) {
 
 		DDPINFO("%s cfg_flag = %d,level=%d\n", __func__, cfg_flag, level);
-		if (comp && comp->funcs && comp->funcs->io_cmd)
-			comp->funcs->io_cmd(comp, cmdq_handle, DSI_SET_BL, &level);
+		if (comp && comp->funcs && comp->funcs->io_cmd) {
+			if (is_bdg_supported()) {
+				/* the bridge takes commands only while video is stopped */
+				comp->funcs->io_cmd(comp, cmdq_handle, DSI_STOP_VDO_MODE, NULL);
+				comp->funcs->io_cmd(comp, cmdq_handle, DSI_SET_BL, &level);
+				comp->funcs->io_cmd(comp, cmdq_handle, DSI_START_VDO_MODE, NULL);
+				mtk_disp_mutex_trigger(mtk_crtc->mutex[0], cmdq_handle);
+				comp->funcs->io_cmd(comp, cmdq_handle, COMP_REG_START, NULL);
+			} else
+				comp->funcs->io_cmd(comp, cmdq_handle, DSI_SET_BL, &level);
+		}
 
 		/* Record Vblank end timestamp and calculate duration */
 		mtk_vblank_config_rec_end_cal(mtk_crtc, cmdq_handle, SET_BL);
@@ -14920,6 +14930,7 @@ void mtk_drm_crtc_enable(struct drm_crtc *crtc, bool need_report_bw)
 	static int cmdq_set_vio;
 #endif
 	unsigned int bw_base, oddmr_hrt;
+	bool has_oddmr = false;
 	unsigned int cmp_id = DDP_COMPONENT_ID_MAX;
 	struct mtk_crtc_state *mtk_crtc_state = NULL;
 
@@ -15184,8 +15195,14 @@ void mtk_drm_crtc_enable(struct drm_crtc *crtc, bool need_report_bw)
 	if (mtk_drm_helper_get_opt(priv->helper_opt,
 			MTK_DRM_OPT_MMQOS_SUPPORT)) {
 		for_each_comp_in_cur_crtc_path(comp, mtk_crtc, i, j) {
-			if (mtk_ddp_comp_get_type(comp->id) == MTK_DISP_ODDMR)
+			if (mtk_ddp_comp_get_type(comp->id) == MTK_DISP_ODDMR) {
 				oddmr_hrt = mtk_disp_get_port_hrt_bw(comp, CHANNEL_HRT_RW);
+				has_oddmr = true;
+			}
+		}
+		if (!has_oddmr) {
+			oddmr_hrt = _layering_get_frame_bw(crtc, &crtc->state->adjusted_mode);
+			mtk_crtc->qos_ctx->last_hrt_req = oddmr_hrt;
 		}
 		mtk_disp_set_hrt_bw(mtk_crtc, oddmr_hrt);
 	}
