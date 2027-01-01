@@ -3,7 +3,6 @@
 config SCSI_UFS_XIAOMI
 	bool "Xiaomi customized UFS driver based on MTK platform"
 	select MI_ERROR_STATE
-	select SCSI_UFS_XIAOMI_FFU
 	depends on DEVICE_MODULES_SCSI_UFS_MEDIATEK
 	default n
 	help
