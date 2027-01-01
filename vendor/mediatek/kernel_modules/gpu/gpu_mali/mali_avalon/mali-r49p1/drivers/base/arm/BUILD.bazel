@@ -73,6 +73,7 @@ filegroup(
 
 platforms = [
     "mt6768",
+    "mt6833",
 ]
 
 [define_mgk_ddk_ko(
@@ -105,7 +106,7 @@ platforms = [
     ]
     + ([
         "CONFIG_MALI_MTK_MGMM",
-    ] if p in ["mt6768"] else[]),
+    ] if p in ["mt6768", "mt6833"] else[]),
 ) for p in platforms]
 
 [define_mgk_ddk_ko(
@@ -128,7 +129,7 @@ platforms = [
         "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/trusted_mem/public",
     ] + ([
         "-I$(srctree)/drivers/gpu/mediatek/gpufreq",
-    ] if p in ["mt6768"] else[]),
+    ] if p in ["mt6768", "mt6833"] else[]),
     defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config/fragment:base_defconfig",
     kconfig = ":base_kconfig",
     local_defines = [
@@ -137,5 +138,5 @@ platforms = [
     + ([
         "CONFIG_MALI_MTK_GPU_IOMMU=0",
         "CONFIG_MALI_MTK_GPU_PMA_PAGE_HEAP=0",
-    ] if p in ["mt6768"] else []),
+    ] if p in ["mt6768", "mt6833"] else []),
 ) for p in platforms]

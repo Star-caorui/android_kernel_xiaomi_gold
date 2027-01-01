@@ -27,6 +27,16 @@
 #define _MALISW_H_
 
 #include <linux/version.h>
+#include <linux/minmax.h>
+
+#if (KERNEL_VERSION(6, 11, 0) > LINUX_VERSION_CODE)
+#ifndef MIN
+#define MIN(x, y) ((x) < (y) ? (x) : (y))
+#endif
+#ifndef MAX
+#define MAX(x, y) ((x) < (y) ? (y) : (x))
+#endif
+#endif
 
 /**
  * CSTD_UNUSED - Function-like macro for suppressing unused variable warnings.

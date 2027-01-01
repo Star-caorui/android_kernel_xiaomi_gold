@@ -50,7 +50,7 @@ CFLAGS_MODULE = [
 
 COPTS_KBASE = [
     "MALI_COVERAGE=0",
-    "MALI_JIT_PRESSURE_LIMIT_BASE=0",
+    "MALI_JIT_PRESSURE_LIMIT_BASE=1",
     "MALI_USE_CSF=0",
 ] + select({
     "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_debug": ["MALI_UNIT_TEST=1"],
@@ -64,7 +64,7 @@ COPTS_KBASE = [
     "//conditions:default": ["MALI_HAS_GLES=0"],
 }) + select({
     "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_customer_release": ["MALI_CUSTOMER_RELEASE=0"],
-    "//conditions:default": ["MALI_CUSTOMER_RELEASE=0"],
+    "//conditions:default": ["MALI_CUSTOMER_RELEASE=1"],
 }) + select({
     "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_kutf": ["MALI_KERNEL_TEST_API=1"],
     "//conditions:default": ["MALI_KERNEL_TEST_API=0"],
@@ -97,12 +97,17 @@ COPTS_MTK = [
     "-I$(srctree)/drivers/misc/mediatek/gpu/ged/include",
     "-I$(srctree)/drivers/misc/mediatek/sspm/",
     "-I$(srctree)/drivers/misc/mediatek/sspm/v3",
+    "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/",
+    "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2",
+    "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v3",
     "-I$(srctree)/drivers/misc/mediatek/qos",
+    "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/qos",
     "-I$(srctree)/drivers/misc/mediatek/gpu/gpu_bm",
     "-I$(srctree)/drivers/misc/mediatek/include",
     "-I$(srctree)/drivers/misc/mediatek/trusted_mem/public",
     "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/trusted_mem/public",
     "-I$(srctree)/drivers/gpu/mediatek/ged/include",
+    "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/ged/include",
     "-I$(srctree)/drivers/gpu/mediatek/gpueb/include",
     "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpu_bm",
     "-I$(srctree)/drivers/gpu/mediatek/mt-plat",
@@ -112,6 +117,7 @@ COPTS_MTK = [
     "-I$(srctree)/drivers/gpu/mediatek/gpueb/include",
     "-I$(srctree)/drivers/staging/android/ion",
     "-I$(srctree)/drivers/iommu",
+    "-I$(srctree)/drivers/devfreq",
     "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
     "-I$(srctree)/drivers/misc/mediatek/sda/btm/v1",
     "-I$(srctree)/drivers/misc/mediatek/slbc",

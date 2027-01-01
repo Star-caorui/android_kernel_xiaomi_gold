@@ -95,6 +95,7 @@ filegroup(
 
 platforms = [
     "mt6768",
+    "mt6833",
 ]
 
 [define_mgk_ddk_ko(
@@ -200,8 +201,6 @@ platforms = [
 	        "platform/{}/*.c".format(p),
             "platform/mtk_platform_common/mtk_platform_common.c",
             "platform/mtk_platform_common/mtk_platform_debug.c",
-            "platform/mtk_platform_common/mtk_mfg_counter.c",
-            "platform/mtk_platform_common/mtk_gpu_power_model_sspm_ipi.c",
             "platform/mtk_platform_common/mtk_platform_devfreq_governor.c",
 
         ],
@@ -271,6 +270,11 @@ platforms = [
         "CONFIG_MALI_MTK_GPU_IDLE_STRESS_TEST": {
             True: [
                 "platform/mtk_platform_common/mtk_platform_gpu_idle_test.c",
+            ],
+        },
+        "CONFIG_MALI_MTK_DEVFREQ_THERMAL": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_devfreq_thermal.c",
             ],
         },
         "CONFIG_MALI_MTK_LOG_BUFFER": {
@@ -369,7 +373,12 @@ platforms = [
             ]),
         },
     },
-    local_defines = COPTS_KBASE,
+    local_defines = COPTS_KBASE + ([
+        "DEFAULT_PM_POWEROFF_TICK_SHADER=25",
+        "CONFIG_MALI_MTK_GPU_BM_JM=1",
+        "CONFIG_MALI_MTK_DVFS_POLICY=1",
+        "CONFIG_MALI_MTK_DVFS_LOADING_MODE=1",
+    ] if p in ["mt6833"] else []),
     copts = CFLAGS_MODULE + COPTS_MTK,
     defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config/fragment:kbase_defconfig_{}".format(p),
     kconfig = ":midgard_kconfig",
@@ -397,5 +406,9 @@ platforms = [
          "//kernel_device_modules-{}/drivers/misc/mediatek/tinysys_scmi:tinysys-scmi".format(kernel_version),
 		 "//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v3:sspm_v3".format(kernel_version),
 		 "//kernel_device_modules-{}/drivers/gpu/mediatek/gpu_bm:mtk_gpu_qos".format(kernel_version),
-    ] if p in ["mt6768"] else[]),
+    ] if p in ["mt6768"] else[]) + ([
+         "//kernel_device_modules-{}/drivers/memory/mediatek:emi".format(kernel_version),
+         "//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v2:sspm".format(kernel_version),
+         "//kernel_device_modules-{}/drivers/gpu/mediatek/gpu_bm:mtk_gpu_qos".format(kernel_version),
+    ] if p in ["mt6833"] else []),
 ) for p in platforms]
