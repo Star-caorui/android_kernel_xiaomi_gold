@@ -5,12 +5,12 @@
   
   <default remote="aosp" revision="main-kernel-2025" sync-j="4"/>
   
-  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="37842db8d55c780d7e52fdcdb2bf511d643bde0e" upstream="refs/heads/6.12-android16" dest-branch="refs/heads/6.12-android16" sync-c="true">
+  <project name="Star-caorui/android_kernel_xiaomi_gold" path="gold" remote="github" revision="0c50e6d8356531469c63e222cb225cf38929e554" upstream="refs/heads/6.12-android16" dest-branch="refs/heads/6.12-android16" sync-c="true">
     <linkfile src="kleaf/build_mgk_64_k612.sh" dest="build_mgk_64_k612.sh"/>
     <linkfile src="kernel_device_modules-6.12" dest="kernel_device_modules-6.12"/>
     <linkfile src="vendor/mediatek/kernel_modules" dest="vendor/mediatek/kernel_modules"/>
-    <linkfile src="kernel_device_modules-6.12/build.config.gold" dest="build.config"/>
-    <linkfile src="kernel_device_modules-6.12/build_mgk_64_k612.sh" dest="build_kernel_device_modules.sh"/>
+    <linkfile src="kleaf/build.config.gold" dest="build.config"/>
+    <linkfile src="kleaf/build_kernel_device_modules.sh" dest="build_kernel_device_modules.sh"/>
   </project>
   <project name="YaAlex3/kernel_build_bazel_mgk_rules-6.12" path="build/bazel_mgk_rules" remote="github" revision="2fde44484d41f4567520afe90caad5d94a91eaa9" upstream="lineage-24.0"/>
   <project name="kernel/build" path="build/kernel" revision="72896261a1612d43fc2fa4c7788fd3ecddbed8d3">
