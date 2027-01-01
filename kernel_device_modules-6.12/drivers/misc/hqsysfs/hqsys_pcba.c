@@ -107,13 +107,6 @@ static int board_id_probe(struct platform_device *pdev)
 		return -1;
 	}
 
-	ret = of_property_read_string(pdev->dev.of_node, RSC_CMDLINE, &(pcba_msg.rsc));
-	if (ret) {
-		pr_err("%s: get rsc fail\n", __func__);
-		return -1;
-	}
-	pr_err("rsc = %s\n", pcba_msg.rsc);
-
 	ret = of_property_read_string(pdev->dev.of_node, SKU_CMDLINE, &(pcba_msg.sku));
 	if (ret) {
 		pr_err("%s: get sku fail\n", __func__);

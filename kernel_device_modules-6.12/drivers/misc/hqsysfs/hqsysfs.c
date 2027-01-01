@@ -160,7 +160,7 @@ static struct device *huaqin_hw_device;
 
 int register_kboj_under_hqsysfs(struct kobject *kobj, struct kobj_type *ktype, const char *fmt, ...)
 {
-	return kobject_init_and_add(kobj, ktype, &(huaqin_hw_device->kobj), fmt);
+	return kobject_init_and_add(kobj, ktype, &(huaqin_hw_device->kobj), "%s", fmt);
 }
 EXPORT_SYMBOL_GPL(register_kboj_under_hqsysfs);
 

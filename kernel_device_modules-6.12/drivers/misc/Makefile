@@ -6,5 +6,6 @@
 obj-y				+= mediatek/
 obj-y				+= hq_typec/
 obj-y				+= hq_notifier/
+obj-y				+= hqsysfs/
 obj-y				+= xiaomi/
 obj-y				+= perfhelper/
