@@ -2130,7 +2130,8 @@ static void mtk_jpeg_job_timeout_work(struct work_struct *work)
 
 	jpeg->variant->hw_reset(jpeg->reg_base);
 
-	//pm_runtime_put(jpeg->dev);
+	if (!jpeg->is_ccf_one_step)
+		pm_runtime_put(jpeg->dev);
 
 	v4l2_m2m_buf_done(src_buf, VB2_BUF_STATE_ERROR);
 	v4l2_m2m_buf_done(dst_buf, VB2_BUF_STATE_ERROR);
