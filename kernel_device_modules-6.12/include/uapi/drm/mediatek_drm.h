@@ -652,8 +652,10 @@ struct drm_mtk_layering_info {
 	struct mml_frame_info *mml_cfg[LYE_CRTC];
 	struct wb_frame_info wb_cfg[LYE_CRTC];
 	__u32 exec_reserved_time;
+#ifdef MTK_DRM_V2_A16_UAPI
 	struct dbi_count_info dbi_count_cfg[LYE_CRTC];
 	int color_mode[LYE_CRTC];
+#endif
 };
 
 /**
@@ -714,7 +716,9 @@ enum MTK_DRM_DUMP_POINT {
 	MTK_DRM_MID,
 	MTK_DRM_AFTER_PQ,
 	MTK_DRM_MML,
+#ifdef MTK_DRM_V2_A16_UAPI
 	MTK_DRM_DBI,
+#endif
 	MTK_DRM_DUMP_POINT_NUM,
 };
 
@@ -930,7 +934,9 @@ struct mtk_drm_crtc_caps {
 	unsigned int crtc_ability;
 	unsigned int ovl_csc_bit_number;
 	unsigned int rpo_support_num;
+#ifdef MTK_DRM_V2_A16_UAPI
 	uint64_t atomic_commit_reserved_ns;
+#endif
 };
 
 #define MTK_PANEL_NUM 5
@@ -1967,8 +1973,13 @@ struct CRTC_READY_INFO {
 #define DRM_IOCTL_MTK_GET_MODE_EXT_INFO DRM_IOWR(DRM_COMMAND_BASE + \
 			DRM_MTK_GET_MODE_EXT_INFO, struct mtk_drm_mode_ext_info)
 
+#ifdef MTK_DRM_V2_A16_UAPI
 #define DRM_IOCTL_MTK_HWVSYNC_ON DRM_IOWR(DRM_COMMAND_BASE + \
 			DRM_MTK_HWVSYNC_ON, struct mtk_drm_hwvsync_on_info)
+#else
+#define DRM_IOCTL_MTK_HWVSYNC_ON DRM_IOWR(DRM_COMMAND_BASE + \
+			DRM_MTK_HWVSYNC_ON, unsigned int)
+#endif
 
 #define DRM_IOCTL_MTK_DEBUG_LOG     DRM_IOWR(DRM_COMMAND_BASE + \
 			DRM_MTK_DEBUG_LOG, int)
@@ -2058,8 +2069,10 @@ struct DISP_AAL_INITREG {
 	_Bool isdual;
 	int width;
 	int height;
+#ifdef MTK_DRM_V2_A16_UAPI
 	int aal_max_hist_bin_switch;
 	int aal_gtm_entry_mode_switch;
+#endif
 };
 
 enum rgbSeq {
@@ -2079,10 +2092,12 @@ struct DISP_AAL_PARAM {
 	unsigned int silky_gain_range; /* 13bit: [1-8192]; 14bit:[1-16384] */
 	unsigned int silky_bright_gain[3];
 	unsigned long long dre30_gain;
+#ifdef MTK_DRM_V2_A16_UAPI
 	int dre_global_tone_129entry[AAL_DRE_POINT_NUM_HIGH];
 	bool global_curve_trigger;
 	bool local_curve_trigger;
 	bool cabc_trigger;
+#endif
 };
 
 struct DISP_DRE30_INIT {
@@ -2106,8 +2121,10 @@ struct DISP_AAL_HIST {
 	unsigned int mdp_aal_ghist_valid;
 	unsigned int aal0_maxHist[AAL_HIST_BIN];
 	unsigned int aal1_maxHist[AAL_HIST_BIN];
+#ifdef MTK_DRM_V2_A16_UAPI
 	unsigned int aal0_maxHist_High[AAL_HIST_BIN_HIGH];
 	unsigned int aal1_maxHist_High[AAL_HIST_BIN_HIGH];
+#endif
 	unsigned int mdp_aal0_maxHist[AAL_HIST_BIN];
 	unsigned int mdp_aal1_maxHist[AAL_HIST_BIN];
 	int requestPartial;
