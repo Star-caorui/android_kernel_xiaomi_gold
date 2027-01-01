@@ -341,7 +341,11 @@ static void filter_by_wcg(struct drm_device *dev,
 				condition = (disp_idx == 0) || (disp_idx == 3);
 
 			if (condition &&
+#ifdef MTK_DRM_V2_A16_UAPI
 				(is_ovl_standard(dev, c->dataspace, disp_info->color_mode[idx], disp_idx, c) ||
+#else
+				(is_ovl_standard(dev, c->dataspace, 0, disp_idx, c) ||
+#endif
 				 mtk_has_layer_cap(c, MTK_MDP_HDR_LAYER)))
 				continue;
 

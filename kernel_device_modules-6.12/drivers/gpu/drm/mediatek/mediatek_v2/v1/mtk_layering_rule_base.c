@@ -604,7 +604,11 @@ static void dump_disp_info(struct drm_mtk_layering_info *disp_info,
 				disp_info->layer_num[i], disp_info->hrt_num,
 				disp_info->gles_head[i],
 				disp_info->gles_tail[i],
+#ifdef MTK_DRM_V2_A16_UAPI
 				disp_info->color_mode[i],
+#else
+				0,
+#endif
 				disp_info->hrt_idx);
 
 			for (j = 0; j < disp_info->layer_num[i]; j++) {
@@ -2595,12 +2599,14 @@ static int calc_hrt_num(struct drm_device *dev,
 		lyeblob_ids->overlap_ovl = sum_overlap_w;
 		lyeblob_ids->overlap_ovl_of_bwm = sum_overlap_w_of_bwm;
 		mtk_oddmr_hrt_cal_notify(dev, disp_idx, &comp_hrt_added);
+#ifdef MTK_DRM_V2_A16_UAPI
 		mtk_dbi_count_hrt_cal(disp_info->dbi_count_cfg[disp_idx].enable,
 			disp_info->dbi_count_cfg[disp_idx].slice_size,
 			disp_info->dbi_count_cfg[disp_idx].slice_num,
 			disp_info->dbi_count_cfg[disp_idx].block_h,
 			disp_info->dbi_count_cfg[disp_idx].block_v,
 			&comp_hrt_added);
+#endif
 	}
 	if (has_hrt_limit(disp_info, HRT_SECONDARY)) {
 		sum_overlap_w_of_second_disp =
@@ -3632,12 +3638,14 @@ static int dispatch_gles_range(struct drm_mtk_layering_info *disp_info,
 			valid_ovl_cnt -= (HRT_AEE_WEIGHT / HRT_UINT_BOUND_BPP);
 		if (disp == 0) {
 			mtk_oddmr_hrt_cal_notify(drm_dev, disp, &comp_hrt_added);
+#ifdef MTK_DRM_V2_A16_UAPI
 			mtk_dbi_count_hrt_cal(disp_info->dbi_count_cfg[disp].enable,
 				disp_info->dbi_count_cfg[disp].slice_size,
 				disp_info->dbi_count_cfg[disp].slice_num,
 				disp_info->dbi_count_cfg[disp].block_h,
 				disp_info->dbi_count_cfg[disp].block_v,
 				&comp_hrt_added);
+#endif
 			valid_ovl_cnt -= (comp_hrt_added / HRT_UINT_BOUND_BPP);
 		}
 		valid_ovl_cnt /= HRT_UINT_WEIGHT;
