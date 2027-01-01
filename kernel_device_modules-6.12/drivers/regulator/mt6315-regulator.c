@@ -57,7 +57,7 @@ struct mt6315_chip {
 		.type = REGULATOR_VOLTAGE,		\
 		.id = MT6315_ID_##_name,		\
 		.owner = THIS_MODULE,			\
-		.n_voltages = 0xbf,			\
+		.n_voltages = 0xc0,			\
 		.linear_ranges = volt_ranges,		\
 		.n_linear_ranges = ARRAY_SIZE(volt_ranges),	\
 		.vsel_reg = _vsel,			\
@@ -373,7 +373,8 @@ static int mt6315_regulator_probe(struct platform_device *pdev)
 	config.dev = dev;
 	config.driver_data = pdata;
 	config.regmap = regmap;
-	for (i = 0; i < pdata->size; i++) {
+	/* buck-size counts the chip's bucks; VBUCK2 is not in the table */
+	for (i = 0; i < pdata->size && i < ARRAY_SIZE(mt6315_regulators); i++) {
 		rdev = devm_regulator_register(dev,
 					       &(mt6315_regulators + i)->desc, &config);
 		if (IS_ERR(rdev)) {
