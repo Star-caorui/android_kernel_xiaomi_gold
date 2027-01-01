@@ -16293,6 +16293,13 @@ void mtk_drm_crtc_first_enable(struct drm_crtc *crtc)
 	if (output_comp)
 		mtk_ddp_comp_io_cmd(output_comp, NULL, SET_MMCLK_BY_DATARATE, &en);
 
+	/* As on 6.6: the first SRT request below makes mmqos report the display's HRT BW, which releases the vcore
+	 * mtk-mmdvfs-debug holds since boot, so the real HRT BW has to be in before it.
+	 */
+	if (priv->data->mmsys_id == MMSYS_MT6833 &&
+		mtk_drm_helper_get_opt(priv->helper_opt, MTK_DRM_OPT_MMQOS_SUPPORT))
+		mtk_drm_pan_disp_set_hrt_bw(crtc, __func__);
+
 	/*Need to move here to prevent cmdq time for first config*/
 	mtk_crtc_gce_event_config(crtc);
 
@@ -16334,7 +16341,8 @@ void mtk_drm_crtc_first_enable(struct drm_crtc *crtc)
 	mtk_crtc_vdisp_ao_config(crtc);
 
 	/*need enable hrt_bw for pan display, be aware should update BW after SRT BW */
-	if (mtk_drm_helper_get_opt(priv->helper_opt, MTK_DRM_OPT_MMQOS_SUPPORT))
+	if (priv->data->mmsys_id != MMSYS_MT6833 &&
+		mtk_drm_helper_get_opt(priv->helper_opt, MTK_DRM_OPT_MMQOS_SUPPORT))
 		mtk_drm_pan_disp_set_hrt_bw(crtc, __func__);
 
 	mtk_set_dpc_dsi_clk(mtk_crtc, true);
