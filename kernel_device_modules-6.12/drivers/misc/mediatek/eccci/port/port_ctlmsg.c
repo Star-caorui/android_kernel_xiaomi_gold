@@ -216,8 +216,11 @@ static void control_msg_handler(struct port_t *port, struct sk_buff *skb)
 	int ret = 0;
 	struct ccci_header *ccci_h = (struct ccci_header *)skb->data;
 
-	/* when ccci_h->data[0]==0, should be port unified config msg */
-	if (ccci_h->data[0] == 0)
+	/*
+	 * when ccci_h->data[0]==0, should be port unified config msg, which
+	 * only a modem with mediatek,unified-ports-cfg sends
+	 */
+	if (unified_ports_cfg && ccci_h->data[0] == 0)
 		ret = unified_port_cfg_handler(port, skb);
 	else
 		ret = ccci_fsm_recv_control_packet(skb);
