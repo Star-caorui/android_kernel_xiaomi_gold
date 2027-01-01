@@ -1,0 +1,5 @@
+. ${ROOT_DIR}/${DEVICE_MODULES_DIR}/build.config.mtk_kernel_device_modules
+
+DEFCONFIG_OVERLAYS="mt6833_overlay.config gold.config"
+SUPPORT_PLATFORM="mt6833"
+TARGET_BUILD_VARIANT=user
