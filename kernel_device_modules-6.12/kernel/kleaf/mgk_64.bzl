@@ -6,6 +6,13 @@ load("//kernel_device_modules-6.12:kernel/kleaf/mgk_modules.bzl",
      "mgk_module_user_outs"
 )
 
+load("//kernel_device_modules-6.12:kernel/kleaf/gold_modules.bzl",
+     "gold_dropped_common_modules",
+     "gold_kleaf_device_modules",
+     "gold_kleaf_device_modules_kconfigs",
+     "gold_kleaf_modules",
+)
+
 load("@mgk_info//:dict.bzl",
     "DEFCONFIG_OVERLAYS",
 )
@@ -2222,6 +2229,25 @@ mgk_64_platform_device_user_modules = {
 
 
 def get_overlay_modules_list():
+    # gold takes the lists in gold_modules.bzl. It returns before the mt6833_overlay.config branch, which fails on this
+    # file's own lists (it removes modules they do not have). drivers/mihw is not in MiCode's published tree.
+    if "gold.config" in DEFCONFIG_OVERLAYS:
+        mgk_64_kleaf_modules.clear()
+        mgk_64_kleaf_modules.extend(gold_kleaf_modules)
+        mgk_64_kleaf_device_modules.clear()
+        mgk_64_kleaf_device_modules.extend(gold_kleaf_device_modules)
+        for l in [mgk_64_kleaf_platform_modules, mgk_64_kleaf_user_device_modules, mgk_64_kleaf_platform_user_modules]:
+            l.clear()
+        for l in [mgk_64_common_eng_modules, mgk_64_common_userdebug_modules, mgk_64_common_user_modules]:
+            # once each: the GKI list names the pstore modules by now, and so does mgk_modules.bzl
+            kept = [m for m in depset(l).to_list() if m not in gold_dropped_common_modules]
+            l.clear()
+            l.extend(kept)
+        mgk_64_kleaf_device_modules_srcs.remove("//kernel_device_modules-6.12/drivers/mihw:srcs")
+        mgk_64_kleaf_device_modules_kconfigs.remove("//kernel_device_modules-6.12/drivers/mihw:ddk_kconfigs")
+        mgk_64_kleaf_device_modules_kconfigs.extend(gold_kleaf_device_modules_kconfigs)
+        return
+
     if "auto.config" in DEFCONFIG_OVERLAYS:
         mgk_64_platform_device_modules.update({"drivers/clk/mediatek/clk-mt6991-ivi.ko":"mt6991"})
         mgk_64_platform_device_modules.update({"drivers/soc/mediatek/mtk-scpsys-mt6991-ivi.ko":"mt6991"})
