@@ -201,14 +201,16 @@ static int mtk_pwm_ir_probe(struct platform_device *pdev)
 	if (!pwm_ir)
 		return -ENOMEM;
 
-	of_property_read_u32(pdev->dev.of_node, "pwm_ch",
+	of_property_read_u32(pdev->dev.of_node, "pwm-ch",
 		&pwm_ir->pwm_ch);
-	of_property_read_u32(pdev->dev.of_node, "pwm_data_invert",
+	of_property_read_u32(pdev->dev.of_node, "pwm-data-invert",
 		&pwm_ir->pwm_data_invert);
 
         dev_err(&pdev->dev, "ch = %d, invert = %d\n", pwm_ir->pwm_ch, pwm_ir->pwm_data_invert);
 
 	pwm_ir->pdev = pdev;
+	pwm_ir->cycle = 3;
+	pwm_ir->duty_cycle = 1;
 
 	rcdev = devm_rc_allocate_device(&pdev->dev, RC_DRIVER_IR_RAW_TX);
 	if (!rcdev)
