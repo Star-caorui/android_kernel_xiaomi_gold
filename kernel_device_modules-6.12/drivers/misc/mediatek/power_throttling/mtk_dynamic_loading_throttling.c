@@ -660,9 +660,10 @@ static int dlpt_probe(struct platform_device *pdev)
 	ret = of_property_read_u32(pdev->dev.of_node,
 		"dlpt-thread-enable", &dlpt_thread_enable);
 	if (ret) {
-		dlpt_thread_enable = 0;
+		/* device trees from before this property always had the thread */
+		dlpt_thread_enable = 1;
 		dev_notice(&pdev->dev,
-		"[%s] get dlpt-thread-enable failed ret=%d, disable dlpt thread\n",
+		"[%s] no dlpt-thread-enable (%d), dlpt thread stays on\n",
 			__func__, ret);
 	}
 	if (dlpt_thread_enable)
