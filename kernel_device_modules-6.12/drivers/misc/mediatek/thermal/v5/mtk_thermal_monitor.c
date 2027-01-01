@@ -1197,9 +1197,14 @@ static bool mtk_thermal_wrapper_should_bind(struct thermal_zone_device *thermal,
 	const struct thermal_trip *trip, struct thermal_cooling_device *cdev,
 	struct cooling_spec *spec)
 {
-	struct mtk_thermal_cooler_data *cldata = cdev->devdata;
+	struct mtk_thermal_cooler_data *cldata;
 	struct thermal_zone_device_ops *ops = getClientZoneOps(thermal);
 	int idx = container_of(trip, struct thermal_trip_desc, trip) - thermal->trips;
+
+	/* a call into the cooler swaps its devdata for a moment */
+	mutex_lock(&MTM_COOLER_LOCK);
+	cldata = cdev->devdata;
+	mutex_unlock(&MTM_COOLER_LOCK);
 
 	/* coolers that are not registered through this file have no cooler data */
 	if (cdev->ops != &mtk_cooling_wrapper_dev_ops || !cldata)
@@ -1267,6 +1272,30 @@ static void mtk_thermal_release_coolers(struct thermal_zone_device *thermal)
 }
 
 /*
+ * Tell the coolers of a zone their state again. Before 6.12 bang_bang did so
+ * at every poll, and coolers count on it: some apply their limit only while
+ * the screen is on, some wait for a number of polls. Now it tells them only
+ * when a trip is crossed. The zone is locked here, as it was there.
+ */
+static void mtk_thermal_repeat_coolers(struct thermal_zone_device *thermal)
+{
+	struct mtk_thermal_cooler_data *cldata;
+	struct thermal_cooling_device *cdev;
+
+	mutex_lock(&mtk_cooler_list_lock);
+	list_for_each_entry(cldata, &mtk_cooler_list, node) {
+		if (cldata->tz != thermal || !cldata->cdev)
+			continue;
+		cdev = cldata->cdev;
+		mutex_lock(&cdev->lock);
+		cdev->updated = false;
+		mutex_unlock(&cdev->lock);
+		thermal_cdev_update(cdev);
+	}
+	mutex_unlock(&mtk_cooler_list_lock);
+}
+
+/*
  * .get_temp wrapper: get the current temperature of the thermal zone.
  */
 static int mtk_thermal_wrapper_get_temp
@@ -1317,6 +1346,10 @@ static int mtk_thermal_wrapper_get_temp
 		THRML_ERROR_LOG("[.get_temp] tz: %s dur: %ld\n",
 						thermal->type, dur);
 #endif
+
+	/* at each poll, as before 6.12; userspace reads the temperature through here too */
+	if (current->flags & PF_WQ_WORKER)
+		mtk_thermal_repeat_coolers(thermal);
 
 	return ret;
 }
