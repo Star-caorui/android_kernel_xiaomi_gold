@@ -2719,6 +2719,27 @@ out:
 }
 EXPORT_SYMBOL_GPL(ufs_mtk_dbg_register);
 
+/*
+ * The hba is going away. The command history stays allocated because the crash
+ * dump header keeps its address.
+ */
+void ufs_mtk_dbg_unregister(struct ufs_hba *hba)
+{
+	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+
+	if (host->host_id >= HOST_CNT || ufshba[host->host_id] != hba)
+		return;
+
+#if IS_ENABLED(CONFIG_MTK_AEE_IPANIC)
+	mrdump_set_extra_dump(host->host_id ? AEE_EXTRA_FILE_UFS1 :
+			      AEE_EXTRA_FILE_UFS, NULL);
+#endif
+	remove_proc_entry(host->host_id ? "ufs1_debug" : "ufs_debug", NULL);
+	ufs_mtk_dbg_tp_unregister(hba);
+	ufshba[host->host_id] = NULL;
+}
+EXPORT_SYMBOL_GPL(ufs_mtk_dbg_unregister);
+
 static void __exit ufs_mtk_dbg_exit(void)
 {
 	return;

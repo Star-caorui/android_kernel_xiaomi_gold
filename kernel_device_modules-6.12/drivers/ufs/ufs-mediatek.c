@@ -1861,6 +1861,54 @@ out:
 	return err;
 }
 
+/*
+ * Undo ufs_mtk_init(). The host and the hba are freed after this, on a failed
+ * probe as well as on remove, so nothing may still point into them.
+ */
+static void ufs_mtk_exit(struct ufs_hba *hba)
+{
+	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+
+	if (!host)
+		return;
+
+	if (host->host_id == 0)
+		ufs_mtk_rpmb_exit(hba);
+
+	if (host->cpuhp_state >= 0) {
+		if (!hlist_unhashed(&host->cpuhp_node))
+			cpuhp_state_remove_instance_nocalls(host->cpuhp_state,
+							    &host->cpuhp_node);
+		cpuhp_remove_multi_state(host->cpuhp_state);
+		host->cpuhp_state = -1;
+	}
+
+	ufs_mtk_dbg_unregister(hba);
+	ufs_mtk_btag_exit(hba);
+	ufs_mtk_remove_sysfs(hba);
+
+#ifdef CONFIG_PM_SLEEP
+	hrtimer_cancel(&host->rq_timer);
+#endif
+	wakeup_source_unregister(host->ufs_wake_lock);
+	host->ufs_wake_lock = NULL;
+
+	if (host->delay_eh_workq) {
+		cancel_delayed_work_sync(&host->delay_eh_work);
+		destroy_workqueue(host->delay_eh_workq);
+		host->delay_eh_workq = NULL;
+	}
+	if (host->mb_workq) {
+		destroy_workqueue(host->mb_workq);
+		host->mb_workq = NULL;
+	}
+
+	if (host->pm_qos_init) {
+		host->pm_qos_init = false;
+		cpu_latency_qos_remove_request(&host->pm_qos_req);
+	}
+}
+
 static bool ufs_mtk_pmc_via_fastauto(struct ufs_hba *hba,
 	struct ufs_pa_layer_attr *dev_req_params)
 {
@@ -3279,6 +3327,7 @@ static int ufs_mtk_config_mcq_irq(struct ufs_hba *hba)
 		if (ret) {
 			dev_err(hba->dev, "Add cpu hotplug instance failed, ret: %d\n", ret);
 			cpuhp_remove_multi_state(host->cpuhp_state);
+			host->cpuhp_state = -1;
 		}
 	}
 
@@ -3353,6 +3402,7 @@ static const struct ufs_hba_variant_ops ufs_hba_mtk_vops = {
 	.name                = "mediatek.ufshci",
 	.max_num_rtt         = MTK_MAX_NUM_RTT,
 	.init                = ufs_mtk_init,
+	.exit                = ufs_mtk_exit,
 	.get_ufs_hci_version = ufs_mtk_get_ufs_hci_version,
 	.setup_clocks        = ufs_mtk_setup_clocks,
 	.hce_enable_notify   = ufs_mtk_hce_enable_notify,
@@ -3512,16 +3562,8 @@ out:
 static void ufs_mtk_remove(struct platform_device *pdev)
 {
 	struct ufs_hba *hba = platform_get_drvdata(pdev);
-	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
 
 	pm_runtime_get_sync(&(pdev)->dev);
-
-	cpuhp_state_remove_instance_nocalls(host->cpuhp_state, &host->cpuhp_node);
-	cpuhp_remove_multi_state(host->cpuhp_state);
-
-	ufs_mtk_btag_exit(hba);
-
-	ufs_mtk_remove_sysfs(hba);
 
 	ufshcd_remove(hba);
 
