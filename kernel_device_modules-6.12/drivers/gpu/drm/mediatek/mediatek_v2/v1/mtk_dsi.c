@@ -7513,6 +7513,8 @@ static int mtk_dsi_stop_vdo_mode(struct mtk_dsi *dsi, void *handle, const int li
 	mtk_dsi_poll_for_idle(dsi, handle);
 	if (is_bdg_supported()) {
 		mipi_dsi_write_6382(dsi, handle, stopdsi, 8);
+		/* let the bridge finish the line before it is reset */
+		cmdq_pkt_sleep(handle, CMDQ_US_TO_TICK(25), CMDQ_GPR_R07);
 		mipi_dsi_write_6382(dsi, handle, sw_reset0, 8);
 		mipi_dsi_write_6382(dsi, handle, sw_reset1, 8);
 		mipi_dsi_write_6382(dsi, handle, setcmd, 8);
@@ -9453,6 +9455,9 @@ void mipi_dsi_dcs_write_gce(struct mtk_dsi *dsi, struct cmdq_pkt *handle,
 			VM_CMD_DONE_INT_EN, VM_CMD_DONE_INT_EN);
 	}
 
+	/* long commands need time to get through the bridge */
+	if (is_bdg_supported() && len > 3)
+		cmdq_pkt_sleep(handle, CMDQ_US_TO_TICK(25), CMDQ_GPR_R07);
 	mtk_dsi_power_keep_gce(dsi, handle, false);
 }
 
