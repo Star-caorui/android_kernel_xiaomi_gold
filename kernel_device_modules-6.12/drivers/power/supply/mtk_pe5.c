@@ -3422,8 +3422,10 @@ static int pe50_algo_cc_cv_with_ta_cv(struct pe50_algo_info *info)
 		goto out;
 	}
 /*N17 code for HQ-309369 by xm tianye9 at 2023/07/27 start*/
-	if (data->ita_measure <= (data->switch1_1_single_enable ?
-				  1200 : data->idvchg_term)) {
+	/* A limit near the termination current is not a full battery */
+	if (data->ita_measure <= (data->switch1_1_single_enable ? 1200 :
+				  min_t(int, data->idvchg_term,
+					ibat_limit / 2 - 200))) {
 /*N17 code for HQ-309369 by xm tianye9 at 2023/07/27 end*/
 		if (!data->is_dvchg_en[PE50_DVCHG_SLAVE]) {
 			/* N17 code for HQ-311096 by p-gucheng at 2023/08/09 */
