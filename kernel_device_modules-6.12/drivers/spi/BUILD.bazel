@@ -1,5 +1,6 @@
 load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
 load("@mgk_info//:kernel_version.bzl","kernel_version",)
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
 
 package(
     default_visibility = [
@@ -32,4 +33,6 @@ define_mgk_ddk_ko(
     ko_deps = [
         "//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
     ],
+    # one chip select without cs-gpios, for the touchscreens' SPI
+    local_defines = ["FTS_TS_ADD"] if "gold.config" in DEFCONFIG_OVERLAYS else [],
 )
