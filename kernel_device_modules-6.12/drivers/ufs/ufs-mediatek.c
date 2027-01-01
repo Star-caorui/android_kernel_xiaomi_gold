@@ -1830,6 +1830,14 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	host->rq_timer.function = rq_timer_fn;
 #endif
 
+	/*
+	 * A controller without MCQ always has the legacy doorbell. On the
+	 * controllers of that age, MT6833 among them, bit 29 of the
+	 * capability register reads 1 and does not mean anything.
+	 */
+	if (!ufs_host_mcq_support(hba))
+		hba->quirks |= UFSHCD_QUIRK_BROKEN_LSDBS_CAP;
+
 	if (host->caps & UFS_MTK_CAP_DISABLE_MCQ || !ufs_host_mcq_support(hba))
 		ufs_mtk_btag_init(hba);
 
