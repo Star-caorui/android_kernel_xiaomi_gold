@@ -159,6 +159,61 @@ genrule(
 )
 
 filegroup(
+    name = "kbaseconfig_mt6833",
+    srcs = ["midgard.fragment", "mt6833.fragment"] +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:no_mali": ["nomali.fragment"],
+               "//conditions:default": ["real_hw.fragment"],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_expert": ["mali_expert.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_sync_file": ["sync_file.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_debug": ["mali_debug.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:expert_no_mali": ["mali_expert_no_mali.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_expert_debug": ["mali_expert_debug.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_expert_debug_sync_file": ["mali_expert_debug_sync_file.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_debug_kutf": ["debug_kutf.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_debug_kutf_devfreq_no_mali": ["debug_kutf_devfreq_no_mali.fragment"],
+               "//conditions:default": [],
+           }) +
+           select({
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_platform_name_meson": ["platform/meson.fragment"],
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_platform_name_vexpress": ["platform/vexpress.fragment"],
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_platform_name_vexpress_1xv7_a57": ["platform/vexpress_1xv7_a57.fragment"],
+               "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/mali-r49p1/config:mali_platform_name_vexpress_6xvirtex7_10mhz": ["platform/vexpress_6xvirtex7_10mhz.fragment"],
+               "//conditions:default": [],
+           }),
+)
+
+genrule(
+    name = "kbase_defconfig_mt6833",
+    srcs = [":kbaseconfig_mt6833"],
+    outs = ["common/kbase_mt6833.defconfig"],
+    cmd = "cat $(SRCS) >> $(OUTS)",
+)
+
+filegroup(
     name = "kutf_defconfig",
     srcs = ["kutf.fragment"],
 )

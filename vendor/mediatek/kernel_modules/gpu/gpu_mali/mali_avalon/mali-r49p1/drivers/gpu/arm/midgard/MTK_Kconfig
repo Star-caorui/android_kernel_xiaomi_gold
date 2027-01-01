@@ -2,6 +2,9 @@ menu "MTK GPU Config"
 config GPU_MT6768
 	bool ""
 	default n
+config GPU_MT6833
+	bool ""
+	default n
 config MALI_MTK_COMMON
 	bool ""
 	default n

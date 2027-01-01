@@ -50,18 +50,18 @@
 #endif /* CONFIG_MALI_MTK_GPU_DVFS_HINT_26M_LOADING */
 #endif /* CONFIG_MALI_MIDGARD_DVFS && CONFIG_MALI_MTK_DVFS_POLICY */
 
+#if IS_ENABLED(CONFIG_MTK_GPU_SWPM_SUPPORT)
+#include <platform/mtk_mfg_counter.h>
+#include <mtk_ltr_pmu.h>
+#include <mtk_gpu_power_model_sspm_ipi.h>
+#endif /* CONFIG_MTK_GPU_SWPM_SUPPORT */
+
 #if IS_ENABLED(CONFIG_MALI_MTK_PROC_FS)
 #include <linux/proc_fs.h>
 
 #if IS_ENABLED(CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY)
 #include <platform/mtk_platform_common/mtk_platform_adaptive_power_policy.h>
 #endif /* CONFIG_MALI_MTK_ADAPTIVE_POWER_POLICY */
-
-#if IS_ENABLED(CONFIG_MTK_GPU_SWPM_SUPPORT)
-#include <platform/mtk_mfg_counter.h>
-#include <mtk_ltr_pmu.h>
-#include <mtk_gpu_power_model_sspm_ipi.h>
-#endif /* CONFIG_MTK_GPU_SWPM_SUPPORT */
 
 /* name of the proc root dir */
 #define	PROC_ROOT "mtk_mali"
