@@ -46,6 +46,9 @@ static int fgr_d0_rest;
 static bool fgr_pre_tracking;
 static ktime_t fgr_one_since;
 
+/* The battery is full: bring ui_soc up to 100 % */
+static bool fgr_full_tracking;
+
 /* mV. Above it no soc of 0 or ui_soc of 1 % turns the phone off. */
 #define FGR_EMPTY_VBAT 3600
 static unsigned long fgr_pending;
@@ -1746,6 +1749,57 @@ void fgr_bat_int2_handler(struct mtk_battery *gm, int source)
 
 }
 
+/*
+ * The charger's "full" alone means little. gold's reports it at 79 % when the
+ * charge pump hands over, and at the 4.1 V that JEITA sets for a hot
+ * battery. Ask the battery's voltage, and take c_soc from it: a full charge
+ * ends at about 94 % of the table here, as the charge voltage is below the
+ * table's first one. ui_soc goes to 100 % all the same.
+ */
+#define FGR_FULL_MIN_SOC	9000	/* 0.01 % */
+#define FGR_FULL_MAX_IBAT	5000	/* 0.1 mA */
+
+static void fgr_chr_full_handler(struct mtk_battery *gm)
+{
+	struct mtk_battery_algo *algo = &gm->algo;
+	int vbat = 0, ibat, ocv, soc;
+
+	if (!get_charger_exist())
+		return;
+	if (gauge_get_property(gm, GAUGE_PROP_BATTERY_VOLTAGE, &vbat) < 0)
+		return;
+	ibat = gauge_get_int_property(gm, GAUGE_PROP_BATTERY_CURRENT);
+	if (abs(ibat) > FGR_FULL_MAX_IBAT)
+		return;
+
+	ocv = fg_compensate_battery_voltage_from_low(gm, vbat * 10, ibat,
+		gm->fg_table_cust_data.temperature_tb1);
+	soc = OCV_to_SOC_c(gm, ocv);
+	bm_err(gm, "[%s] vbat:%d ibat:%d ocv_soc:%d c_soc:%d ui_soc:%d\n",
+		__func__, vbat, ibat, soc, algo->fg_c_soc, algo->ui_soc);
+	if (soc < FGR_FULL_MIN_SOC)
+		return;
+
+	if (abs(soc - algo->fg_c_soc) > 3 * ONE_PERCENT) {
+		fgr_rebase(gm, soc);
+		fgr_set_soc_by_vc_mode(gm);
+		fgr_update_uisoc_lt(gm);
+	}
+
+	/* the event comes again and again; only the timer moves ui_soc */
+	if (algo->ui_soc < 10000 && !fgr_full_tracking) {
+		fgr_full_tracking = true;
+		set_fg_time(gm, gm->fg_cust_data.charge_tracking_time);
+	}
+}
+
+/* Full tracking ends when the battery is no longer held at full */
+static bool fgr_still_full(struct mtk_battery *gm)
+{
+	return gm->algo.soc >= FGR_FULL_MIN_SOC &&
+		gauge_get_int_property(gm, GAUGE_PROP_BATTERY_CURRENT) > -500;
+}
+
 void fgr_time_handler(struct mtk_battery *gm)
 {
 	int is_charger_exist = get_charger_exist();
@@ -1756,6 +1810,14 @@ void fgr_time_handler(struct mtk_battery *gm)
 	bm_debug(gm, "[%s][IN] chr:%d, low_tracking:%d ui_soc:%d\n",
 		__func__, is_charger_exist,
 		algo->low_tracking_enable, algo->ui_soc);
+
+	if (!is_charger_exist || !fgr_still_full(gm)) {
+		fgr_full_tracking = false;
+	} else if (fgr_full_tracking) {
+		algo->ui_soc = min(algo->ui_soc + 100, 10000);
+		if (algo->ui_soc == 10000)
+			fgr_full_tracking = false;
+	}
 
 	if (is_charger_exist) {
 		algo->low_tracking_enable = 0;
@@ -1775,6 +1837,8 @@ void fgr_time_handler(struct mtk_battery *gm)
 
 	if (algo->low_tracking_enable || fgr_pre_tracking)
 		set_fg_time(gm, gm->fg_cust_data.discharge_tracking_time);
+	else if (fgr_full_tracking)
+		set_fg_time(gm, gm->fg_cust_data.charge_tracking_time);
 	else
 		set_fg_time(gm, 0);
 }
@@ -1931,6 +1995,10 @@ static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 		fgr_vbat2_l_int_handler(gm);
 		fgr_int_end_flow(gm, FG_INTR_VBAT2_L);
 		break;
+	case FG_INTR_CHR_FULL:
+		fgr_chr_full_handler(gm);
+		fgr_int_end_flow(gm, FG_INTR_CHR_FULL);
+		break;
 	case FG_INTR_BAT_CYCLE:
 		fgr_bat_cycle_handler(gm);
 		fgr_int_end_flow(gm, FG_INTR_BAT_CYCLE);
@@ -1944,7 +2012,8 @@ static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 		    FG_INTR_BAT_INT1_HT | FG_INTR_BAT_INT1_LT | \
 		    FG_INTR_BAT_INT2_HT | FG_INTR_BAT_INT2_LT | \
 		    FG_INTR_FG_TIME | FG_INTR_SHUTDOWN | FG_INTR_DLPT_SD | \
-		    FG_INTR_VBAT2_H | FG_INTR_VBAT2_L | FG_INTR_BAT_CYCLE)
+		    FG_INTR_VBAT2_H | FG_INTR_VBAT2_L | FG_INTR_BAT_CYCLE | \
+		    FG_INTR_CHR_FULL)
 
 void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 {
@@ -2099,6 +2168,7 @@ void battery_algo_stop(struct mtk_battery *gm)
 	fgr_pending = 0;
 	gm->algo.low_tracking_enable = 0;
 	fgr_pre_tracking = false;
+	fgr_full_tracking = false;
 	fgr_one_since = 0;
 	alarm_cancel(&gm->tracking_timer);
 	alarm_cancel(&gm->one_percent_timer);
