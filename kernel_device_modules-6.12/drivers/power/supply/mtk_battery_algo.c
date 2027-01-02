@@ -49,6 +49,11 @@ static ktime_t fgr_one_since;
 /* The battery is full: bring ui_soc up to 100 % */
 static bool fgr_full_tracking;
 
+/* For fgr_ocv_correct(): the last look at the charge, and the last charger */
+static ktime_t fgr_tick_time;
+static int fgr_tick_car;
+static ktime_t fgr_charger_time;
+
 /* mV. Above it no soc of 0 or ui_soc of 1 % turns the phone off. */
 #define FGR_EMPTY_VBAT 3600
 static unsigned long fgr_pending;
@@ -1806,6 +1811,13 @@ void fgr_bat_int2_handler(struct mtk_battery *gm, int source)
 
 }
 
+/* What the voltage says, in 0.01 %. vbat in mV, ibat in 0.1 mA. */
+static int fgr_ocv_soc(struct mtk_battery *gm, int vbat, int ibat)
+{
+	return OCV_to_SOC_c(gm, fg_compensate_battery_voltage_from_low(gm,
+		vbat * 10, ibat, gm->fg_table_cust_data.temperature_tb1));
+}
+
 /*
  * The charger's "full" alone means little. gold's reports it at 79 % when the
  * charge pump hands over, and at the 4.1 V that JEITA sets for a hot
@@ -1819,7 +1831,7 @@ void fgr_bat_int2_handler(struct mtk_battery *gm, int source)
 static void fgr_chr_full_handler(struct mtk_battery *gm)
 {
 	struct mtk_battery_algo *algo = &gm->algo;
-	int vbat = 0, ibat, ocv, soc;
+	int vbat = 0, ibat, soc;
 
 	if (!get_charger_exist())
 		return;
@@ -1829,9 +1841,7 @@ static void fgr_chr_full_handler(struct mtk_battery *gm)
 	if (abs(ibat) > FGR_FULL_MAX_IBAT)
 		return;
 
-	ocv = fg_compensate_battery_voltage_from_low(gm, vbat * 10, ibat,
-		gm->fg_table_cust_data.temperature_tb1);
-	soc = OCV_to_SOC_c(gm, ocv);
+	soc = fgr_ocv_soc(gm, vbat, ibat);
 	bm_err(gm, "[%s] vbat:%d ibat:%d ocv_soc:%d c_soc:%d ui_soc:%d\n",
 		__func__, vbat, ibat, soc, algo->fg_c_soc, algo->ui_soc);
 	if (soc < FGR_FULL_MIN_SOC)
@@ -2064,6 +2074,97 @@ static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 	bm_debug(gm, "[%s] intr_num=0x%x\n", __func__, intr_num);
 }
 
+/*
+ * Counting coulombs alone never notices that its start was wrong or that the
+ * battery has aged. fuelgauged has a second channel that follows the voltage,
+ * and on a phone with 1675 cycles it was 34 % away from the coulombs, and
+ * right. This does the same in a small way: where the open circuit voltage,
+ * worked out from a moderate current, says something else, move c_soc there
+ * bit by bit. ui_soc follows from the slope of fgr_update_uisoc_threshold(),
+ * and by 1 % a minute while it is over 10 % too high.
+ *
+ * An aged battery has a higher resistance than the table, so the voltage
+ * under load is worth less the higher the current is: margin.
+ */
+#define FGR_OCV_MAX_IBAT	10000	/* 0.1 mA */
+#define FGR_OCV_MARGIN		300	/* 0.01 % */
+#define FGR_OCV_STEP		50	/* 0.01 % per minute */
+#define FGR_OCV_REST		600	/* s after charging */
+
+static void fgr_ocv_correct(struct mtk_battery *gm, int vbat, int ibat,
+	int ocv_soc, int temp)
+{
+	struct mtk_battery_algo *algo = &gm->algo;
+	ktime_t now = ktime_get_boottime();
+	int car = fgr_car(gm), last_car = fgr_tick_car;
+	int iavg, minutes, margin, diff, step;
+	s64 secs = div_s64(ktime_to_ms(ktime_sub(now, fgr_tick_time)), 1000);
+
+	if (fgr_tick_time && secs < 50)
+		return;
+	if (!fgr_tick_time)
+		secs = 0;
+	fgr_tick_time = now;
+	fgr_tick_car = car;
+
+	if (get_charger_exist()) {
+		fgr_charger_time = now;
+		return;
+	}
+	if (fgr_charger_time &&
+	    ktime_to_ms(ktime_sub(now, fgr_charger_time)) < FGR_OCV_REST * 1000LL)
+		return;
+	if (!secs || temp < 10 || temp > 45 || vbat < 3000)
+		return;
+
+	/*
+	 * 0.1 mA. The phone may have slept in between, which is fine, but the
+	 * voltage has not recovered yet from a load much higher than now's.
+	 */
+	iavg = div_s64((s64)(car - last_car) * 3600, secs);
+	if (ibat > 0 || -ibat > FGR_OCV_MAX_IBAT || ibat - iavg > 1000)
+		return;
+
+	minutes = clamp_t(s64, div_s64(secs + 30, 60), 1, 10);
+	diff = ocv_soc - algo->fg_c_soc;
+	margin = FGR_OCV_MARGIN - min(ibat, iavg) / 10;
+	if (abs(diff) <= margin)
+		return;
+	diff += diff > 0 ? -margin : margin;
+	step = clamp(diff * minutes / 20, -FGR_OCV_STEP * minutes,
+		FGR_OCV_STEP * minutes);
+
+	fgr_rebase(gm, algo->fg_c_soc + step);
+	fgr_set_soc_by_vc_mode(gm);
+	fgr_update_uisoc_lt(gm);
+	fgr_save_soc(gm);
+}
+
+/* Once a minute while the phone is awake, from the gauge's own thread */
+void battery_algo_tick(struct mtk_battery *gm)
+{
+	int vbat = 0, ibat, temp, ocv_soc;
+
+	mutex_lock(&fgr_lock);
+	if (!fgr_ready ||
+	    gauge_get_property(gm, GAUGE_PROP_BATTERY_VOLTAGE, &vbat) < 0) {
+		mutex_unlock(&fgr_lock);
+		return;
+	}
+	ibat = gauge_get_int_property(gm, GAUGE_PROP_BATTERY_CURRENT);
+	temp = force_get_tbat(gm, true);
+	ocv_soc = fgr_ocv_soc(gm, vbat, ibat);
+	fgr_ocv_correct(gm, vbat, ibat, ocv_soc, temp);
+	if (gm->algo.ui_soc > max(gm->algo.soc, 0) + 10 * ONE_PERCENT &&
+	    !get_charger_exist()) {
+		gm->algo.ui_soc -= ONE_PERCENT;
+		battery_set_property(gm, BAT_PROP_UISOC, gm->algo.ui_soc);
+		fgr_update_uisoc_lt(gm);
+		fgr_save_soc(gm);
+	}
+	mutex_unlock(&fgr_lock);
+}
+
 /* The events __do_fg_algo() has a case for; the others need no lock */
 #define FGR_EVENTS (FG_INTR_BAT_TMP_C_HT | FG_INTR_BAT_TMP_C_LT | \
 		    FG_INTR_BAT_INT1_HT | FG_INTR_BAT_INT1_LT | \
@@ -2192,6 +2293,8 @@ void battery_algo_start(struct mtk_battery *gm, bool warm)
 		alarm_cancel(&gm->tracking_timer);
 		alarm_cancel(&gm->one_percent_timer);
 		fgr_warm = warm;
+		/* may have been charging until now */
+		fgr_charger_time = ktime_get_boottime();
 		battery_algo_init(gm);
 		WRITE_ONCE(gm->algo.active, true);
 		sync = true;
@@ -2219,6 +2322,7 @@ void battery_algo_stop(struct mtk_battery *gm)
 	fgr_pre_tracking = false;
 	fgr_full_tracking = false;
 	fgr_one_since = 0;
+	fgr_tick_time = 0;
 	alarm_cancel(&gm->tracking_timer);
 	alarm_cancel(&gm->one_percent_timer);
 	/* or fg_nafg_monitor() tells the daemon at once that NAFG is dead */

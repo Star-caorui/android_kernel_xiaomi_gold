@@ -3325,8 +3325,10 @@ static void fg_drv_update_hw_status(struct mtk_battery *gm)
 		wake_up_gauge_coulomb(gm);
 	}
 
-	if (gm->algo.active == true)
+	if (is_algo_active(gm)) {
+		battery_algo_tick(gm);
 		battery_update(gm->bm);
+	}
 
 	if (gm->log_level >= BMLOG_DEBUG_LEVEL)
 		ktime = ktime_set(10, 0);
