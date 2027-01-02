@@ -54,6 +54,8 @@ static ktime_t fgr_tick_time;
 static int fgr_tick_car;
 static ktime_t fgr_charger_time;
 
+static ktime_t fgr_log_time;
+
 /* mV. Above it no soc of 0 or ui_soc of 1 % turns the phone off. */
 #define FGR_EMPTY_VBAT 3600
 static unsigned long fgr_pending;
@@ -543,7 +545,7 @@ void fgr_construct_table_by_temp(
 	algo = &gm->algo;
 	fg_temp = force_get_tbat(gm, true);
 	if (fg_temp != algo->last_temp || update == true) {
-		bm_err(gm, "[%s] tempture from(%d)to(%d) Tb:%d",
+		bm_debug(gm, "[%s] tempture from(%d)to(%d) Tb:%d",
 			__func__,
 			algo->last_temp, fg_temp, table_idx);
 		algo->last_temp = fg_temp;
@@ -741,7 +743,7 @@ static int fg_compensate_battery_voltage_from_low(
 			if (fg_volt_withIR > oriv) {
 				hit_h_percent = profile_p[high].percentage;
 				hit_l_percent = profile_p[high-1].percentage;
-				bm_err(gm, "[%s]h_percent=[%d,%d],high=%d,fg_volt_withIR=%d > oriv=%d\n",
+				bm_debug(gm, "[%s]h_percent=[%d,%d],high=%d,fg_volt_withIR=%d > oriv=%d\n",
 					__func__,
 					hit_h_percent, hit_l_percent,
 					high, fg_volt_withIR, oriv);
@@ -785,7 +787,7 @@ static int fg_compensate_battery_voltage_from_low(
 		fg_volt_withIR = fg_volt + ret_compensate_value;
 
 		if (fg_volt_withIR > oriv) {
-			bm_err(gm, "[%s]fg_volt=%d,%d,IR=%d,orig_v:%d,+IR=%d,percent=%d,\n",
+			bm_debug(gm, "[%s]fg_volt=%d,%d,IR=%d,orig_v:%d,+IR=%d,percent=%d,\n",
 				__func__,
 				fg_volt, high,
 				ret_compensate_value, oriv,
@@ -2091,6 +2093,29 @@ static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 #define FGR_OCV_STEP		50	/* 0.01 % per minute */
 #define FGR_OCV_REST		600	/* s after charging */
 
+/*
+ * To lay next to fuelgauged's FGADC_intr_end lines. Units: soc 0.01 %, car
+ * 0.1 mAh since c_soc's start, vbat mV, ibat 0.1 mA, temp C.
+ */
+static void fgr_log(struct mtk_battery *gm)
+{
+	struct mtk_battery_algo *algo = &gm->algo;
+	ktime_t now = ktime_get_boottime();
+	int vbat = 0, ibat;
+
+	if (fgr_log_time && ktime_to_ms(ktime_sub(now, fgr_log_time)) < 10000)
+		return;
+	fgr_log_time = now;
+
+	gauge_get_property(gm, GAUGE_PROP_BATTERY_VOLTAGE, &vbat);
+	ibat = gauge_get_int_property(gm, GAUGE_PROP_BATTERY_CURRENT);
+	bm_err(gm, "fgalgo: c_soc:%d soc:%d ui_soc:%d ocv_soc:%d car:%d vbat:%d ibat:%d temp:%d full_trk:%d low_trk:%d\n",
+		algo->fg_c_soc, algo->soc, algo->ui_soc,
+		fgr_ocv_soc(gm, vbat, ibat), fgr_car(gm) - fgr_car_base,
+		vbat, ibat, gm->cur_bat_temp, fgr_full_tracking,
+		algo->low_tracking_enable ? 2 : fgr_pre_tracking);
+}
+
 static void fgr_ocv_correct(struct mtk_battery *gm, int vbat, int ibat,
 	int ocv_soc, int temp)
 {
@@ -2162,6 +2187,7 @@ void battery_algo_tick(struct mtk_battery *gm)
 		fgr_update_uisoc_lt(gm);
 		fgr_save_soc(gm);
 	}
+	fgr_log(gm);
 	mutex_unlock(&fgr_lock);
 }
 
@@ -2187,6 +2213,7 @@ void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 		return;
 	}
 	__do_fg_algo(gm, intr_num);
+	fgr_log(gm);
 	sync = xchg(&fgr_cycle_dirty, false);
 	mutex_unlock(&fgr_lock);
 
