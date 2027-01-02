@@ -19,6 +19,7 @@
 #include <linux/workqueue.h>
 #include <linux/power_supply.h>
 #include <linux/arch_topology.h>
+#include <linux/math64.h>
 #include "drivers/base/base.h"
 #include <thermal_core.h>
 #include "mtk_ppm_api.h"
@@ -415,11 +416,51 @@ thermal_board_sensor_show(struct device *dev,
 
 static DEVICE_ATTR(board_sensor, 0664, thermal_board_sensor_show, NULL);
 
+/* The VIRTUAL-SENSOR of stock's thermald-devices.conf, weights in 1/1000 */
+static const struct {
+	const char *zone;
+	int weight;
+} board_sensor_parts[] = {
+	{ "mtktsAP", 56 },
+	{ "mtkcsCPU", 316 },
+	{ "mtktsbtsmdpa", 250 },
+	{ "mtktscharger", 70 },
+	{ "mtktsbattery", 231 },
+};
+
+#define BOARD_SENSOR_OFFSET	928	/* millidegree */
+
+static int board_sensor_read(int *temp)
+{
+	struct thermal_zone_device *tz;
+	s64 sum = 0;
+	int i, ret, t;
+
+	for (i = 0; i < ARRAY_SIZE(board_sensor_parts); i++) {
+		tz = thermal_zone_get_zone_by_name(board_sensor_parts[i].zone);
+		if (IS_ERR(tz))
+			return PTR_ERR(tz);
+		ret = thermal_zone_get_temp(tz, &t);
+		if (ret)
+			return ret;
+		sum += (s64)t * board_sensor_parts[i].weight;
+	}
+
+	*temp = (int)div_s64(sum, 1000) + BOARD_SENSOR_OFFSET;
+	return 0;
+}
+
 static ssize_t
 thermal_board_sensor_temp_show(struct device *dev,
 			       struct device_attribute *attr, char *buf)
 {
-	return snprintf(buf, PAGE_SIZE, "%s", board_sensor_temp);
+	int temp;
+
+	/* what user space wrote last, should a zone not be there or not read */
+	if (board_sensor_read(&temp))
+		return snprintf(buf, PAGE_SIZE, "%s", board_sensor_temp);
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", temp);
 }
 
 static ssize_t
