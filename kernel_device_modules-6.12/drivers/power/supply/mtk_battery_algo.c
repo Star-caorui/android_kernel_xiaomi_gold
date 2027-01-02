@@ -1301,46 +1301,97 @@ static void fgr_rebase(struct mtk_battery *gm, int soc)
 	fgr_update_c_dod(gm);
 }
 
+/*
+ * pl_shutdown_time: how long the phone was off, from the boot loader. Its unit
+ * is not documented; fuelgauged compares it with pmic_shutdown_time, which is
+ * in seconds, and a warm reboot gives 2 or 3. Were it minutes, the check below
+ * would only ask for a longer rest. The RTC restarts in 2010 after a forced
+ * power-off, so a time that is too long to be true says nothing.
+ */
+#define FGR_MAX_OFF_TIME	(90 * 24 * 3600)
+
+/* Is the voltage at power-on that of a battery that had rested? */
+static bool fgr_boot_ocv_rested(struct mtk_battery *gm, int hw_ocv)
+{
+	struct mtk_gauge *gauge = gm->gauge;
+
+	return hw_ocv >= 28000 &&
+		gauge->zcv_info.zcv_from != FROM_SW_OCV &&
+		!gauge->hw_status.flag_hw_ocv_unreliable &&
+		gm->pl_shutdown_time >= gm->fg_cust_data.pmic_shutdown_time &&
+		gm->pl_shutdown_time <= FGR_MAX_OFF_TIME;
+}
+
 void fgr_dod_init(struct mtk_battery *gm)
 {
-	int init_swocv = get_ptim_vbat(gm);
+	struct mtk_battery_algo *algo = &gm->algo;
+	struct fuel_gauge_custom_data *pdata = &gm->fg_cust_data;
+	struct gauge_hw_status *hw = &gm->gauge->hw_status;
 	int con0_soc = gauge_get_int_property(gm, GAUGE_PROP_CON0_SOC);
 	int con0_uisoc = gauge_get_int_property(gm, GAUGE_PROP_RTC_UI_SOC);
+	int vbat = gm->ptim_lk_v, ibat = gm->ptim_lk_i;
+	int ocv, ocv_soc, diff, limit;
+	bool saved, rested = false;
 
-	struct mtk_battery_algo *algo;
-	struct fuel_gauge_custom_data *pdata;
+	/* rtc_invalid is what the boot found; a running gauge has set it right */
+	saved = (fgr_warm || !hw->rtc_invalid) &&
+		con0_uisoc > 0 && con0_uisoc <= 100 &&
+		con0_soc > 0 && con0_soc <= 100;
 
-	algo = &gm->algo;
-	pdata = &gm->fg_cust_data;
+	/* 0.1 mV and 0.1 mA, negative when discharging, like fuelgauged's */
+	if (vbat > 1800 && vbat < 5000)
+		vbat *= UNIT_TRANS_10;
+	if (fgr_warm || vbat < 28000) {
+		vbat = get_ptim_vbat(gm);
+		ibat = -get_ptim_i(gm);
+	}
+	ocv = fg_compensate_battery_voltage_from_low(gm, vbat, ibat,
+		gm->fg_table_cust_data.temperature_tb1);
+
+	/* reading BOOT_ZCV clears it, and it is of no use after the boot */
+	if (!fgr_warm) {
+		hw->sw_ocv = ocv;
+		hw->hw_ocv = gauge_get_int_property(gm, GAUGE_PROP_BOOT_ZCV);
+		rested = fgr_boot_ocv_rested(gm, hw->hw_ocv);
+		if (hw->hw_ocv >= 28000)
+			ocv = hw->hw_ocv;
+	}
+	ocv_soc = clamp(OCV_to_SOC_c(gm, ocv), ONE_PERCENT, 10000);
 
 	algo->rtc_ui_soc = UNIT_TRANS_100 * con0_uisoc;
 	/* taking over from a running gauge: it left ui_soc in 0.01 % too */
 	if (fgr_warm && abs(pdata->ui_old_soc - algo->rtc_ui_soc) < ONE_PERCENT)
 		algo->rtc_ui_soc = pdata->ui_old_soc;
-	init_swocv = gauge_get_int_property(gm, GAUGE_PROP_PTIM_BATTERY_VOLTAGE)
-		* 10;
+	algo->ui_d0_soc = algo->rtc_ui_soc;
+	algo->fg_c_d0_soc = UNIT_TRANS_100 * con0_soc;
 
-	if (algo->rtc_ui_soc == 0 || con0_soc == 0) {
-		algo->rtc_ui_soc = OCV_to_SOC_c(gm, init_swocv);
-		algo->fg_c_d0_soc = algo->rtc_ui_soc;
-
-		if (algo->rtc_ui_soc < 0) {
-			bm_err(gm, "[%s]rtcui<0,set to 0,rtc_ui_soc:%d fg_c_d0_soc:%d\n",
-				__func__,
-				algo->rtc_ui_soc, algo->fg_c_d0_soc);
-			algo->rtc_ui_soc = 0;
+	/*
+	 * Without a rest the voltage says too little: after 2 A for a while it
+	 * is so low that it would take 20 to 40 % off. fgr_ocv_correct() gets
+	 * a saved soc right that is wrong.
+	 */
+	diff = abs(ocv - SOC_to_OCV_c(gm, algo->fg_c_d0_soc));
+	if (!saved) {
+		algo->fg_c_d0_soc = ocv_soc;
+		algo->ui_d0_soc = ocv_soc;
+	} else if (rested) {
+		limit = gm->gauge->zcv_info.pl_charging_status ?
+			pdata->hwocv_oldocv_diff_chr : pdata->hwocv_oldocv_diff;
+		if (diff > limit) {
+			algo->fg_c_d0_soc = ocv_soc;
+			/* ui_soc may differ from soc; correct only what is wrong */
+			if (abs(ocv_soc - algo->ui_d0_soc) > 10 * ONE_PERCENT)
+				algo->ui_d0_soc = ocv_soc;
 		}
-
-		algo->ui_d0_soc = algo->rtc_ui_soc;
-		bm_err(gm, "[%s]rtcui=0 case,init_swocv=%d,OCV_to_SOC_c=%d ui:[%d %d] con0_soc=[%d %d]\n",
-			__func__,
-			init_swocv, algo->fg_c_d0_soc,
-			algo->ui_d0_soc, algo->rtc_ui_soc,
-			con0_soc, con0_uisoc);
-	} else {
-		algo->ui_d0_soc = algo->rtc_ui_soc;
-		algo->fg_c_d0_soc = UNIT_TRANS_100 * con0_soc;
 	}
+	bm_err(gm, "[%s] warm:%d saved:%d rested:%d off:%d ptim:%d,%d ocv:%d ocv_soc:%d con0[ui %d %d] -> ui:%d soc:%d\n",
+		__func__, fgr_warm, saved, rested, gm->pl_shutdown_time,
+		vbat, ibat, ocv, ocv_soc, con0_uisoc, con0_soc,
+		algo->ui_d0_soc, algo->fg_c_d0_soc);
+
+	/* mark the saved ui_soc valid, or the next boot does not use it */
+	gauge_set_property(gm, GAUGE_PROP_RESET_FG_RTC, 0);
+	gauge_set_property(gm, GAUGE_PROP_GAUGE_INITIALIZED, 1);
 
 	if (!fgr_warm)
 		fg_adc_reset(gm);
@@ -1400,6 +1451,20 @@ void fgr_error_calibration2(struct mtk_battery *gm, int intr_no)
 
 	if (shutdown_cond != 1)
 		gm->algo.low_tracking_enable = false;
+}
+
+/*
+ * Keep both in the PMIC for the next boot, in whole percent. The driver cuts
+ * off CON0_SOC's rest, so round it here, or each boot loses half a percent.
+ */
+static void fgr_save_soc(struct mtk_battery *gm)
+{
+	struct mtk_battery_algo *algo = &gm->algo;
+
+	gauge_set_property(gm, GAUGE_PROP_RTC_UI_SOC,
+		DIV_ROUND_CLOSEST(clamp(algo->ui_soc, 0, 10000), 100));
+	gauge_set_property(gm, GAUGE_PROP_CON0_SOC,
+		DIV_ROUND_CLOSEST(clamp(algo->soc, 100, 10000), 100) * 100);
 }
 
 /*
@@ -1545,15 +1610,7 @@ void fgr_int_end_flow(struct mtk_battery *gm, unsigned int intr_no)
 
 	set_kernel_soc(gm, algo->soc);
 	battery_set_property(gm, BAT_PROP_UISOC, algo->ui_soc);
-	gauge_set_property(gm, GAUGE_PROP_RTC_UI_SOC,
-		(algo->ui_soc + 50) / 100);
-
-	if (algo->soc <= 100)
-		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, 100);
-	else if (algo->soc >= 10000)
-		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, 10000);
-	else
-		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, algo->soc);
+	fgr_save_soc(gm);
 
 	fgr_check_empty(gm, vbat);
 	fgr_error_calibration2(gm, intr_no);
@@ -2076,15 +2133,7 @@ void fgr_set_int1(struct mtk_battery *gm)
 
 	set_kernel_soc(gm, algo->soc);
 	battery_set_property(gm, BAT_PROP_UISOC, algo->ui_soc);
-	gauge_set_property(gm, GAUGE_PROP_RTC_UI_SOC,
-		(algo->ui_soc + 50) / 100);
-
-	if (algo->soc <= 100)
-		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, 100);
-	else if (algo->soc >= 12000)
-		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, 10000);
-	else
-		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, algo->soc);
+	fgr_save_soc(gm);
 
 	bm_debug(gm, "[%s] init set int1 done\n", __func__);
 }
