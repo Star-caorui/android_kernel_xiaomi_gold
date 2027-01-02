@@ -81,23 +81,19 @@ void get_hw_info(struct mtk_battery *gm)
 
 int get_charger_exist(void)
 {
+	static const char * const names[] = { "primary_chg", "ac", "usb" };
 	struct power_supply *psy;
 	union power_supply_propval val = {0};
-	int ret;
+	int i, ret;
 
-	psy = power_supply_get_by_name("ac");
-	if (psy != NULL) {
+	for (i = 0; i < ARRAY_SIZE(names); i++) {
+		psy = power_supply_get_by_name(names[i]);
+		if (!psy)
+			continue;
 		ret = power_supply_get_property(psy,
 			POWER_SUPPLY_PROP_ONLINE, &val);
-		if (val.intval == true && ret == 0)
-			return true;
-	}
-
-	psy = power_supply_get_by_name("usb");
-	if (psy != NULL) {
-		ret = power_supply_get_property(psy,
-			POWER_SUPPLY_PROP_ONLINE, &val);
-		if (val.intval == true && ret == 0)
+		power_supply_put(psy);
+		if (ret == 0 && val.intval)
 			return true;
 	}
 
@@ -665,6 +661,14 @@ static int fg_compensate_battery_voltage_from_low(
 			fg_volt = profile_p[0].voltage;
 		}
 	}
+
+	/* above the whole table: there is no entry before the first */
+	if (high == 0) {
+		algo->fg_resistance_bat = profile_p[0].resistance;
+		return profile_p[0].voltage;
+	}
+	if (profile_p[high].percentage == profile_p[high - 1].percentage)
+		return profile_p[high - 1].voltage;
 
 	/* check V+IR > orig_v  every 0.1% */
 	for (i = hit_h_percent; i >= hit_l_percent; i = i-10) {
