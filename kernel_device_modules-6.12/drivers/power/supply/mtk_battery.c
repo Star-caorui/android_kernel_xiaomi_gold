@@ -3664,7 +3664,7 @@ static int screen_to_cid_notifier_callback(struct notifier_block *nb,
 
 int battery_init(struct platform_device *pdev)
 {
-	int ret = 0;
+	int ret = 0, daemon_ret;
 	bool b_recovery_mode = 0;
 	struct mtk_battery *gm;
 	struct mtk_gauge *gauge;
@@ -3728,7 +3728,7 @@ int battery_init(struct platform_device *pdev)
 	gm->battery_temp = force_get_tbat(gm, true);
 	//mtk_power_misc_init(gm);
 
-	ret = mtk_battery_daemon_init(pdev);
+	daemon_ret = mtk_battery_daemon_init(pdev);
 	b_recovery_mode = is_recovery_mode(gm);
 
 	gm->cid.disp_nb.notifier_call = screen_to_cid_notifier_callback;
@@ -3738,7 +3738,7 @@ int battery_init(struct platform_device *pdev)
 
 	gm->is_probe_done = true;
 
-	if (ret == 0 && b_recovery_mode == 0)
+	if (daemon_ret == 0 && b_recovery_mode == 0)
 		bm_err(gm, "[%s]: daemon mode DONE\n", __func__);
 	else {
 		battery_algo_start(gm, false);
