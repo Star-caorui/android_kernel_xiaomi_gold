@@ -7,6 +7,7 @@
 #include "mtk_battery.h"
 
 #define CAR_MIN_GAP 15
+#define ONE_PERCENT 100	/* in 0.01 % */
 
 int set_kernel_soc(struct mtk_battery *gm, int _soc)
 {
@@ -892,9 +893,10 @@ void fgr_update_uisoc_threshold(struct mtk_battery *gm)
 
 	/* calculate ui lt_gap */
 	D_Remain = algo->soc * algo->quse_tb1 / 10000;
-	algo->lt_gap =
-		D_Remain * gm->fg_cust_data.diff_soc_setting
-		/ algo->ui_soc;
+	if (algo->ui_soc > 0)
+		algo->lt_gap = D_Remain * ONE_PERCENT / algo->ui_soc;
+	else
+		algo->lt_gap = CAR_MIN_GAP;
 
 	if (algo->lt_gap < (algo->quse_tb1 / 1000))
 		algo->lt_gap = algo->quse_tb1 / 1000;
