@@ -101,7 +101,15 @@ int set_kernel_soc(struct mtk_battery *gm, int _soc)
 
 void set_fg_bat_tmp_c_gap(struct mtk_battery *gm, int tmp)
 {
-	/*battery_set_property(gm, BAT_PROP_UISOC, tmp);*/
+	int now = force_get_tbat(gm, true);
+
+	/* when the C table is due, and when fg_bat_temp_int_sw_check() looks */
+	gm->bat_tmp_c_int_gap = tmp;
+	gm->bat_tmp_c_ht = now + tmp;
+	gm->bat_tmp_c_lt = now - tmp;
+	gm->bat_tmp_int_gap = tmp;
+	gm->bat_tmp_ht = now + tmp;
+	gm->bat_tmp_lt = now - tmp;
 }
 
 void set_fg_time(struct mtk_battery *gm, int _time)
