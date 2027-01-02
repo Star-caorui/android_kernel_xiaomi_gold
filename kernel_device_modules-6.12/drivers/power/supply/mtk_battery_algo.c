@@ -32,6 +32,7 @@
 static DEFINE_MUTEX(fgr_lock);
 static bool fgr_ready;
 static bool fgr_warm;
+static bool fgr_cycle_dirty;
 static unsigned long fgr_pending;
 
 /*
@@ -913,6 +914,8 @@ void fgr_update_quse(struct mtk_battery *gm, int caller)
 		else
 			algo->quse_tb1 =
 			algo->qmax_t_0ma_tb1 * algo->aging_factor / 10000;
+		/* the battery supply's charge_full and charge_counter */
+		gm->algo_qmax = algo->quse_tb1;
 	} else {
 		if (pdata->aging_sel == 1)
 			algo->quse_tb0 =
@@ -1742,6 +1745,48 @@ void fgr_vbat2_l_int_handler(struct mtk_battery *gm)
 		pdata->vbat2_det_voltage3);
 }
 
+static void fgr_arm_bat_cycle(struct mtk_battery *gm)
+{
+	gm->bat_cycle_thr = gm->algo.quse_tb1;
+	gauge_set_property(gm, GAUGE_PROP_BAT_CYCLE_INTR_THRESHOLD,
+		gm->bat_cycle_thr);
+}
+
+static void fgr_bat_cycle_handler(struct mtk_battery *gm)
+{
+	get_hw_info(gm);
+	/* sysfs sends this event too; count only a full discharge */
+	if (-gm->gauge->fg_hw_info.ncar >= gm->bat_cycle_thr / 2) {
+		gm->bat_cycle++;
+		fgr_cycle_dirty = true;
+		gauge_set_property(gm, GAUGE_PROP_NCAR_RESET, 1);
+		bm_err(gm, "[%s] cycle %d\n", __func__, gm->bat_cycle);
+	}
+
+	/* the interrupt handler masked the interrupt, this unmasks it */
+	fgr_arm_bat_cycle(gm);
+}
+
+/*
+ * Have the battery's authentication chip add what bat_cycle grew by. The
+ * first time it only reads its count, which cycle_count shows from then on.
+ * This waits for the driver's work, so not under fgr_lock.
+ */
+static void fgr_sync_bat_cycle(struct mtk_battery *gm)
+{
+	struct power_supply *psy = power_supply_get_by_name("batt_verify");
+	union power_supply_propval val = { .intval = READ_ONCE(gm->bat_cycle) };
+	int ret = -ENODEV;
+
+	if (psy) {
+		ret = power_supply_set_property(psy,
+			POWER_SUPPLY_PROP_CYCLE_COUNT, &val);
+		power_supply_put(psy);
+	}
+	if (ret)
+		WRITE_ONCE(fgr_cycle_dirty, true);	/* next event */
+}
+
 static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 {
 	switch (intr_num) {
@@ -1793,6 +1838,10 @@ static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 		fgr_vbat2_l_int_handler(gm);
 		fgr_int_end_flow(gm, FG_INTR_VBAT2_L);
 		break;
+	case FG_INTR_BAT_CYCLE:
+		fgr_bat_cycle_handler(gm);
+		fgr_int_end_flow(gm, FG_INTR_BAT_CYCLE);
+		break;
 	}
 	bm_debug(gm, "[%s] intr_num=0x%x\n", __func__, intr_num);
 }
@@ -1802,10 +1851,12 @@ static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 		    FG_INTR_BAT_INT1_HT | FG_INTR_BAT_INT1_LT | \
 		    FG_INTR_BAT_INT2_HT | FG_INTR_BAT_INT2_LT | \
 		    FG_INTR_FG_TIME | FG_INTR_SHUTDOWN | FG_INTR_DLPT_SD | \
-		    FG_INTR_VBAT2_H | FG_INTR_VBAT2_L)
+		    FG_INTR_VBAT2_H | FG_INTR_VBAT2_L | FG_INTR_BAT_CYCLE)
 
 void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 {
+	bool sync;
+
 	if (!(intr_num & FGR_EVENTS))
 		return;
 
@@ -1816,7 +1867,11 @@ void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 		return;
 	}
 	__do_fg_algo(gm, intr_num);
+	sync = xchg(&fgr_cycle_dirty, false);
 	mutex_unlock(&fgr_lock);
+
+	if (sync)
+		fgr_sync_bat_cycle(gm);
 }
 
 void fgr_set_int1(struct mtk_battery *gm)
@@ -1854,6 +1909,8 @@ void fgr_set_int1(struct mtk_battery *gm)
 	gauge_set_property(gm, GAUGE_PROP_VBAT_LT_INTR_THRESHOLD,
 		algo->fg_vbat2_lt);
 	gauge_set_property(gm, GAUGE_PROP_EN_LOW_VBAT_INTERRUPT, true);
+
+	fgr_arm_bat_cycle(gm);
 
 	set_kernel_soc(gm, algo->soc);
 	battery_set_property(gm, BAT_PROP_UISOC, algo->ui_soc);
@@ -1909,6 +1966,8 @@ static void battery_algo_init(struct mtk_battery *gm)
  */
 void battery_algo_start(struct mtk_battery *gm, bool warm)
 {
+	bool sync = false;
+
 	mutex_lock(&fgr_switch_lock);
 
 	/* no new write of the daemon's, and wait for the one in flight */
@@ -1924,8 +1983,12 @@ void battery_algo_start(struct mtk_battery *gm, bool warm)
 		fgr_warm = warm;
 		battery_algo_init(gm);
 		WRITE_ONCE(gm->algo.active, true);
+		sync = true;
 	}
 	mutex_unlock(&fgr_lock);
+
+	if (sync)
+		fgr_sync_bat_cycle(gm);
 
 	mutex_unlock(&fgr_switch_lock);
 }
