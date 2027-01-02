@@ -41,6 +41,13 @@ static bool fgr_cycle_dirty;
  */
 static int fgr_car_base;
 static int fgr_d0_rest;
+
+/* Near empty: bring ui_soc down to 1 %, and since when it has been there */
+static bool fgr_pre_tracking;
+static ktime_t fgr_one_since;
+
+/* mV. Above it no soc of 0 or ui_soc of 1 % turns the phone off. */
+#define FGR_EMPTY_VBAT 3600
 static unsigned long fgr_pending;
 
 /*
@@ -1367,7 +1374,8 @@ void fgr_imix_error_calibration(struct mtk_battery *gm)
 
 void fgr_dlpt_sd_handler(struct mtk_battery *gm)
 {
-	gm->ui_soc = 0;
+	/* gm->ui_soc follows from it below */
+	gm->algo.ui_soc = 0;
 	gm->algo.low_tracking_enable = 0;
 	set_fg_time(gm, 0);
 	battery_set_property(gm, BAT_PROP_ENABLE_UISOC_HT_INT, 0);
@@ -1389,6 +1397,39 @@ void fgr_error_calibration2(struct mtk_battery *gm, int intr_no)
 
 	if (shutdown_cond != 1)
 		gm->algo.low_tracking_enable = false;
+}
+
+/*
+ * At soc 0, or after shutdown_1_time minutes at 1 %, have power_misc turn
+ * the phone off, as fuelgauged does. It sends FG_INTR_SHUTDOWN, ui_soc goes
+ * to 0, and 40 s later the power goes off.
+ */
+static void fgr_check_empty(struct mtk_battery *gm, int vbat)
+{
+	struct fuel_gauge_custom_data *pdata = &gm->fg_cust_data;
+	struct mtk_battery_algo *algo = &gm->algo;
+	ktime_t now = ktime_get_boottime();
+	s64 limit = 60LL * pdata->shutdown_1_time;	/* minutes, as in battery_update() */
+
+	if (get_charger_exist()) {
+		fgr_one_since = 0;
+		return;
+	}
+
+	if (algo->ui_soc > ONE_PERCENT) {
+		fgr_one_since = 0;
+	} else if (!fgr_one_since) {
+		fgr_one_since = now;
+		/* comes back here by way of FG_INTR_FG_TIME */
+		alarm_start(&gm->one_percent_timer,
+			ktime_add(now, ktime_set(limit, 0)));
+	} else if (pdata->shutdown_gauge1_xmins && vbat < FGR_EMPTY_VBAT &&
+		   ktime_to_ms(ktime_sub(now, fgr_one_since)) >= limit * 1000) {
+		fgr_pend(UISOC_ONE_PERCENT);
+	}
+
+	if (pdata->shutdown_gauge0 && algo->soc <= 0 && vbat < FGR_EMPTY_VBAT)
+		fgr_pend(SOC_ZERO_PERCENT);
 }
 
 void fgr_int_end_flow(struct mtk_battery *gm, unsigned int intr_no)
@@ -1511,6 +1552,7 @@ void fgr_int_end_flow(struct mtk_battery *gm, unsigned int intr_no)
 	else
 		gauge_set_property(gm, GAUGE_PROP_CON0_SOC, algo->soc);
 
+	fgr_check_empty(gm, vbat);
 	fgr_error_calibration2(gm, intr_no);
 	bm_debug(gm, "[%s][%s]soc:%d, c_soc:%d ui_soc:%d VBAT %d T:[%d C:%d] car:%d\n",
 		__func__,
@@ -1660,7 +1702,7 @@ void fgr_bat_int2_l_handler(struct mtk_battery *gm)
 		algo->prev_car_bat0 = _car;
 
 	if (is_charger_exist == true) {
-		algo->ui_soc = algo->ui_soc - ui_gap_lt;
+		algo->ui_soc = max(algo->ui_soc - ui_gap_lt, 0);
 	} else {
 		if (algo->ui_soc <= 100) {
 			if (algo->ui_soc == 0)
@@ -1715,20 +1757,23 @@ void fgr_time_handler(struct mtk_battery *gm)
 		__func__, is_charger_exist,
 		algo->low_tracking_enable, algo->ui_soc);
 
-	if (algo->low_tracking_enable) {
-		if (is_charger_exist)
-			return;
-
-		if (is_charger_exist == false) {
-			algo->ui_soc = algo->ui_soc - 100;
-			if (algo->ui_soc <= 0) {
-				algo->ui_soc = 0;
-				algo->low_tracking_enable = 0;
-			}
+	if (is_charger_exist) {
+		algo->low_tracking_enable = 0;
+		fgr_pre_tracking = false;
+	} else if (algo->low_tracking_enable) {
+		algo->ui_soc = algo->ui_soc - 100;
+		if (algo->ui_soc <= 0) {
+			algo->ui_soc = 0;
+			algo->low_tracking_enable = 0;
+			fgr_pre_tracking = false;
 		}
+	} else if (fgr_pre_tracking) {
+		algo->ui_soc = max(algo->ui_soc - 100, ONE_PERCENT);
+		if (algo->ui_soc <= ONE_PERCENT)
+			fgr_pre_tracking = false;
 	}
 
-	if (algo->low_tracking_enable)
+	if (algo->low_tracking_enable || fgr_pre_tracking)
 		set_fg_time(gm, gm->fg_cust_data.discharge_tracking_time);
 	else
 		set_fg_time(gm, 0);
@@ -1742,6 +1787,7 @@ void fgr_vbat2_h_int_handler(struct mtk_battery *gm)
 	algo = &gm->algo;
 	pdata = &gm->fg_cust_data;
 	gauge_set_property(gm, GAUGE_PROP_EN_HIGH_VBAT_INTERRUPT, false);
+	fgr_pre_tracking = false;
 	algo->fg_vbat2_lt = pdata->vbat2_det_voltage1;
 	gauge_set_property(gm, GAUGE_PROP_VBAT_LT_INTR_THRESHOLD,
 		algo->fg_vbat2_lt);
@@ -1768,6 +1814,20 @@ void fgr_vbat2_l_int_handler(struct mtk_battery *gm)
 		gauge_set_property(gm, GAUGE_PROP_VBAT_HT_INTR_THRESHOLD,
 			algo->fg_vbat2_ht);
 		gauge_set_property(gm, GAUGE_PROP_EN_LOW_VBAT_INTERRUPT, true);
+		gauge_set_property(gm, GAUGE_PROP_EN_HIGH_VBAT_INTERRUPT, true);
+
+		/*
+		 * 30 s below 3.4 V, where the table ends: whatever ui_soc says,
+		 * an aged battery has little left. Do not wait for the coulombs.
+		 * In the cold a load alone does this to a charged battery.
+		 */
+		if (force_get_tbat(gm, true) >= LOW_TEMP_THRESHOLD &&
+		    algo->ui_soc > ONE_PERCENT && !get_charger_exist()) {
+			fgr_pre_tracking = true;
+			set_fg_time(gm, pdata->discharge_tracking_time);
+		}
+	} else {
+		/* both interrupts are masked by now: wait for the recovery */
 		gauge_set_property(gm, GAUGE_PROP_EN_HIGH_VBAT_INTERRUPT, true);
 	}
 	bm_debug(gm, "[%s]fg_vbat2_lt=%d %d,[%d %d %d]\n",
@@ -2038,6 +2098,8 @@ void battery_algo_stop(struct mtk_battery *gm)
 	fgr_ready = false;
 	fgr_pending = 0;
 	gm->algo.low_tracking_enable = 0;
+	fgr_pre_tracking = false;
+	fgr_one_since = 0;
 	alarm_cancel(&gm->tracking_timer);
 	alarm_cancel(&gm->one_percent_timer);
 	/* or fg_nafg_monitor() tells the daemon at once that NAFG is dead */

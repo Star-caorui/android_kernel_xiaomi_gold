@@ -93,6 +93,9 @@ int next_waketime(int polling)
 		return 10;
 }
 
+/* mV, the average at which the in-kernel algorithm is to end at 0 % */
+#define ALGO_LOW_BOUND 3300
+
 static int shutdown_event_handler(struct mtk_battery *gm)
 {
 	ktime_t now, duraction;
@@ -192,7 +195,7 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 
 	if (sdu->shutdown_status.is_under_shutdown_voltage) {
 
-		int vbatcnt = 0, i;
+		int vbatcnt = 0, i, low_bound = gm->bat_voltage_low_bound;
 
 		if (gm->disableGM30)
 			vbat = 4000;
@@ -217,12 +220,29 @@ static int shutdown_event_handler(struct mtk_battery *gm)
 			gm->low_tmp_bat_voltage_low_bound,
 			LOW_TEMP_DISABLE_LOW_BAT_SHUTDOWN);
 
-		if (sdu->avgvbat < gm->bat_voltage_low_bound) {
+		/*
+		 * The in-kernel algorithm has no voltage channel that brings the
+		 * UI SoC to 0 % by itself, so it has to be told, and early
+		 * enough for 40 s at 0 % and a clean shutdown.
+		 */
+		if (READ_ONCE(gm->algo.active))
+			low_bound = tmp >= LOW_TEMP_THRESHOLD ?
+				ALGO_LOW_BOUND : gm->low_tmp_bat_voltage_low_bound;
+
+		if (sdu->avgvbat < low_bound) {
 			/* avg vbat less than 3.4v */
 			sdu->lowbatteryshutdown = true;
 			polling++;
 
-			if (sdu->down_to_low_bat == 0) {
+			if (READ_ONCE(gm->algo.active)) {
+				if (sdu->down_to_low_bat == 0) {
+					sdu->down_to_low_bat = 1;
+					pr_err("%s, low battery voltage %d, ui_soc %d to 0\n",
+						gm->gauge->name, sdu->avgvbat, current_ui_soc);
+					battery_set_property(gm,
+						BAT_PROP_WAKEUP_FG_ALGO, FG_INTR_SHUTDOWN);
+				}
+			} else if (sdu->down_to_low_bat == 0) {
 				if (IS_ENABLED(
 					LOW_TEMP_DISABLE_LOW_BAT_SHUTDOWN)) {
 					/*
