@@ -33,6 +33,14 @@ static DEFINE_MUTEX(fgr_lock);
 static bool fgr_ready;
 static bool fgr_warm;
 static bool fgr_cycle_dirty;
+
+/*
+ * Where c_soc is counted from: the charge at that point, and the part of
+ * c_soc there that fg_c_d0_ocv cannot hold. An OCV only reaches from 0 to
+ * 100 % and loses a little in the rounding.
+ */
+static int fgr_car_base;
+static int fgr_d0_rest;
 static unsigned long fgr_pending;
 
 /*
@@ -184,6 +192,16 @@ int fg_adc_reset(struct mtk_battery *gm)
 {
 	battery_set_property(gm, BAT_PROP_FG_RESET, 0);
 	return 0;
+}
+
+/*
+ * The charge that went into the battery, in 0.1 mAh. Goes on across a reset
+ * of the coulomb counter: reset_set() keeps what the counter had.
+ */
+static int fgr_car(struct mtk_battery *gm)
+{
+	return gm->log.car_diff +
+		gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
 }
 
 static int interpolation(int i1, int b1, int i2, int b2, int i)
@@ -941,7 +959,7 @@ void fgr_update_uisoc_threshold(struct mtk_battery *gm)
 
 	algo = &gm->algo;
 
-	algo->car = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	algo->car = fgr_car(gm) - fgr_car_base;
 	fgr_update_quse(gm, 1);
 
 	/* calculate ui ht gap */
@@ -1241,10 +1259,12 @@ void fgr_update_c_dod(struct mtk_battery *gm)
 
 	algo = &gm->algo;
 
-	algo->car = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	algo->car = fgr_car(gm) - fgr_car_base;
 	fgr_update_quse(gm, 1);
+	/* the same OCV is another percentage at another temperature */
 	Set_fg_c_d0_by_ocv(gm, algo->fg_c_d0_ocv);
-	algo->fg_c_dod = algo->fg_c_d0_dod - algo->car * 10000 / algo->quse_tb1;
+	algo->fg_c_dod = algo->fg_c_d0_dod - fgr_d0_rest -
+		algo->car * 10000 / algo->quse_tb1;
 	algo->fg_c_soc = 10000 - algo->fg_c_dod;
 
 	bm_debug(gm, "[%s] fg_c_dod %d fg_c_d0_dod %d car %d quse_tb1 %d fg_c_soc %d\n",
@@ -1252,6 +1272,23 @@ void fgr_update_c_dod(struct mtk_battery *gm)
 		algo->fg_c_dod, algo->fg_c_d0_dod,
 		algo->car, algo->quse_tb1,
 		algo->fg_c_soc);
+}
+
+/*
+ * Go on from c_soc = soc. This moves the start of the count instead of
+ * clearing the coulomb counter: prev_car_bat0, the coulomb service's
+ * thresholds, the average current and the charge that fuelgauged saved all
+ * refer to that counter.
+ */
+static void fgr_rebase(struct mtk_battery *gm, int soc)
+{
+	struct mtk_battery_algo *algo = &gm->algo;
+
+	algo->fg_c_d0_ocv = SOC_to_OCV_c(gm, clamp(soc, 0, 10000));
+	Set_fg_c_d0_by_ocv(gm, algo->fg_c_d0_ocv);
+	fgr_d0_rest = soc - algo->fg_c_d0_soc;
+	fgr_car_base = fgr_car(gm);
+	fgr_update_c_dod(gm);
 }
 
 void fgr_dod_init(struct mtk_battery *gm)
@@ -1295,19 +1332,15 @@ void fgr_dod_init(struct mtk_battery *gm)
 		algo->fg_c_d0_soc = UNIT_TRANS_100 * con0_soc;
 	}
 
-	algo->fg_c_d0_ocv = SOC_to_OCV_c(gm, algo->fg_c_d0_soc);
-	Set_fg_c_d0_by_ocv(gm, algo->fg_c_d0_ocv);
-	fg_adc_reset(gm);
+	if (!fgr_warm)
+		fg_adc_reset(gm);
 
 	if (pdata->d0_sel == 1) {
 		/* reserve for custom c_d0 / custom ui_soc */
 		algo->fg_c_d0_soc = get_d0_c_soc_cust(gm, algo->fg_c_d0_soc);
 		algo->ui_d0_soc = get_uisoc_cust(gm, algo->ui_d0_soc);
-
-		algo->fg_c_d0_ocv = SOC_to_OCV_c(gm, algo->fg_c_d0_soc);
-		Set_fg_c_d0_by_ocv(gm, algo->fg_c_d0_ocv);
 	}
-	fgr_update_c_dod(gm);
+	fgr_rebase(gm, algo->fg_c_d0_soc);
 	algo->ui_soc = algo->ui_d0_soc;
 	fgr_set_soc_by_vc_mode(gm);
 
@@ -1455,7 +1488,7 @@ void fgr_int_end_flow(struct mtk_battery *gm, unsigned int intr_no)
 	if (ret < 0)
 		bm_err(gm, "[%s] something wrong\n", __func__);
 
-	algo->car = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	algo->car = fgr_car(gm) - fgr_car_base;
 	get_hw_info(gm);
 
 	if (gm->disableGM30)
@@ -1550,7 +1583,7 @@ void fgr_bat_int2_h_handler(struct mtk_battery *gm)
 
 	algo = &gm->algo;
 
-	_car = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	_car = fgr_car(gm);
 	delta_car_bat0 = abs(algo->prev_car_bat0 - _car);
 
 	fgr_update_uisoc_threshold(gm);
@@ -1597,7 +1630,7 @@ void fgr_bat_int2_l_handler(struct mtk_battery *gm)
 
 	algo = &gm->algo;
 
-	_car = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	_car = fgr_car(gm);
 	delta_car_bat0 = abs(algo->prev_car_bat0 - _car);
 	fgr_update_uisoc_threshold(gm);
 
@@ -1654,7 +1687,7 @@ void fgr_bat_int2_l_handler(struct mtk_battery *gm)
 
 void fgr_bat_int2_handler(struct mtk_battery *gm, int source)
 {
-	int _car = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	int _car = fgr_car(gm);
 	struct mtk_battery_algo *algo;
 	struct fuel_gauge_custom_data *pdata;
 
@@ -1878,7 +1911,7 @@ void fgr_set_int1(struct mtk_battery *gm)
 {
 	struct mtk_battery_algo *algo;
 	struct fuel_gauge_custom_data *pdata;
-	int car_now = gauge_get_int_property(gm, GAUGE_PROP_COULOMB);
+	int car_now = fgr_car(gm);
 
 	algo = &gm->algo;
 	pdata = &gm->fg_cust_data;
