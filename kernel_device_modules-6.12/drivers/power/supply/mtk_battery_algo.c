@@ -4,10 +4,68 @@
  * Author Wy Chuang<wy.chuang@mediatek.com>
  */
 
+#include <linux/kernel.h>
+#include <linux/minmax.h>
+#include <linux/mutex.h>
+#include <linux/rwsem.h>
+#include <linux/workqueue.h>
 #include "mtk_battery.h"
 
 #define CAR_MIN_GAP 15
 #define ONE_PERCENT 100	/* in 0.01 % */
+
+/*
+ * gold: fuelgauged is one thread, but this algorithm runs in whatever thread
+ * has an event for it: the coulomb thread, the gauge's interrupt thread, the
+ * tracking works, the charger's power supply work and power_misc.
+ * fgr_lock makes them take turns. It covers gm->algo and the state below.
+ *
+ * Under it the algorithm takes the coulomb service's locks and the gauge's
+ * ops_lock, which are never held around a call into the algorithm.
+ * set_shutdown_cond() does hold sdc->lock while it sends FG_INTR_SHUTDOWN or
+ * FG_INTR_DLPT_SD here. So the algorithm cannot call it, neither under
+ * fgr_lock nor after it: fgr_pend() leaves the condition to a work.
+ *
+ * All this is static as struct mtk_battery is part of exported symbols'
+ * versions, and other modules reach into it.
+ */
+static DEFINE_MUTEX(fgr_lock);
+static bool fgr_ready;
+static bool fgr_warm;
+static unsigned long fgr_pending;
+
+/*
+ * Keeps fuelgauged from writing to the gauge while the algorithm runs. Held
+ * for reading around each of the daemon's writes, so that taking it for
+ * writing waits for the one in flight.
+ */
+static DECLARE_RWSEM(fgr_daemon_sem);
+static bool fgr_daemon_shut_out;
+
+/* One switch between the two at a time. Taken before the locks above. */
+static DEFINE_MUTEX(fgr_switch_lock);
+
+static void fgr_pending_work_handler(struct work_struct *work)
+{
+	unsigned long pending;
+	int cond;
+
+	mutex_lock(&fgr_lock);
+	pending = fgr_pending;
+	fgr_pending = 0;
+	mutex_unlock(&fgr_lock);
+
+	for_each_set_bit(cond, &pending, SHUTDOWN_FACTOR_MAX)
+		set_shutdown_cond(gmb, cond);
+}
+static DECLARE_WORK(fgr_pending_work, fgr_pending_work_handler);
+
+static void fgr_pend(int cond)
+{
+	lockdep_assert_held(&fgr_lock);
+	__set_bit(cond, &fgr_pending);
+	schedule_work(&fgr_pending_work);
+}
 
 int set_kernel_soc(struct mtk_battery *gm, int _soc)
 {
@@ -1206,6 +1264,9 @@ void fgr_dod_init(struct mtk_battery *gm)
 	pdata = &gm->fg_cust_data;
 
 	algo->rtc_ui_soc = UNIT_TRANS_100 * con0_uisoc;
+	/* taking over from a running gauge: it left ui_soc in 0.01 % too */
+	if (fgr_warm && abs(pdata->ui_old_soc - algo->rtc_ui_soc) < ONE_PERCENT)
+		algo->rtc_ui_soc = pdata->ui_old_soc;
 	init_swocv = gauge_get_int_property(gm, GAUGE_PROP_PTIM_BATTERY_VOLTAGE)
 		* 10;
 
@@ -1663,7 +1724,7 @@ void fgr_vbat2_l_int_handler(struct mtk_battery *gm)
 	pdata = &gm->fg_cust_data;
 
 	if (algo->fg_vbat2_lt == pdata->vbat2_det_voltage1) {
-		set_shutdown_cond(gm, LOW_BAT_VOLT);
+		fgr_pend(LOW_BAT_VOLT);
 		algo->fg_vbat2_lt = pdata->vbat2_det_voltage2;
 		algo->fg_vbat2_ht = pdata->vbat2_det_voltage3;
 		gauge_set_property(gm, GAUGE_PROP_VBAT_LT_INTR_THRESHOLD,
@@ -1681,7 +1742,7 @@ void fgr_vbat2_l_int_handler(struct mtk_battery *gm)
 		pdata->vbat2_det_voltage3);
 }
 
-void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
+static void __do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 {
 	switch (intr_num) {
 	case FG_INTR_BAT_TMP_C_HT:
@@ -1736,6 +1797,28 @@ void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
 	bm_debug(gm, "[%s] intr_num=0x%x\n", __func__, intr_num);
 }
 
+/* The events __do_fg_algo() has a case for; the others need no lock */
+#define FGR_EVENTS (FG_INTR_BAT_TMP_C_HT | FG_INTR_BAT_TMP_C_LT | \
+		    FG_INTR_BAT_INT1_HT | FG_INTR_BAT_INT1_LT | \
+		    FG_INTR_BAT_INT2_HT | FG_INTR_BAT_INT2_LT | \
+		    FG_INTR_FG_TIME | FG_INTR_SHUTDOWN | FG_INTR_DLPT_SD | \
+		    FG_INTR_VBAT2_H | FG_INTR_VBAT2_L)
+
+void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
+{
+	if (!(intr_num & FGR_EVENTS))
+		return;
+
+	mutex_lock(&fgr_lock);
+	/* stopped while this event was on its way, or not started yet */
+	if (!fgr_ready) {
+		mutex_unlock(&fgr_lock);
+		return;
+	}
+	__do_fg_algo(gm, intr_num);
+	mutex_unlock(&fgr_lock);
+}
+
 void fgr_set_int1(struct mtk_battery *gm)
 {
 	struct mtk_battery_algo *algo;
@@ -1787,7 +1870,7 @@ void fgr_set_int1(struct mtk_battery *gm)
 	bm_debug(gm, "[%s] init set int1 done\n", __func__);
 }
 
-void battery_algo_init(struct mtk_battery *gm)
+static void battery_algo_init(struct mtk_battery *gm)
 {
 	int is_bat_exist = 1;
 	struct mtk_battery_algo *algo;
@@ -1813,8 +1896,82 @@ void battery_algo_init(struct mtk_battery *gm)
 		fgr_set_int1(gm);
 		battery_set_property(gm, BAT_PROP_INIT_DONE, 1);
 		gauge_set_property(gm, GAUGE_PROP_IS_NVRAM_FAIL_MODE, 1);
+		fgr_ready = true;
 	}
 	bm_err(gm, "[battery_recovery] is_evb:%d is_bat_exist %d\n",
 		 gm->disableGM30, is_bat_exist);
 }
 
+/*
+ * Run this algorithm in place of fuelgauged. warm: a gauge was running until
+ * now, so what it left in the PMIC is current and is not checked against the
+ * voltages the boot loader measured.
+ */
+void battery_algo_start(struct mtk_battery *gm, bool warm)
+{
+	mutex_lock(&fgr_switch_lock);
+
+	/* no new write of the daemon's, and wait for the one in flight */
+	WRITE_ONCE(fgr_daemon_shut_out, true);
+	down_write(&fgr_daemon_sem);
+	up_write(&fgr_daemon_sem);
+
+	mutex_lock(&fgr_lock);
+	if (!fgr_ready) {
+		/* the daemon's timers */
+		alarm_cancel(&gm->tracking_timer);
+		alarm_cancel(&gm->one_percent_timer);
+		fgr_warm = warm;
+		battery_algo_init(gm);
+		WRITE_ONCE(gm->algo.active, true);
+	}
+	mutex_unlock(&fgr_lock);
+
+	mutex_unlock(&fgr_switch_lock);
+}
+
+/*
+ * Hand the gauge back to fuelgauged. One that is still running has not seen
+ * what happened meanwhile, or sleeps for good because it started while this
+ * algorithm was active, so the daemon stays shut out until it starts anew.
+ */
+void battery_algo_stop(struct mtk_battery *gm)
+{
+	mutex_lock(&fgr_switch_lock);
+	mutex_lock(&fgr_lock);
+	fgr_ready = false;
+	fgr_pending = 0;
+	gm->algo.low_tracking_enable = 0;
+	alarm_cancel(&gm->tracking_timer);
+	alarm_cancel(&gm->one_percent_timer);
+	/* or fg_nafg_monitor() tells the daemon at once that NAFG is dead */
+	gm->last_nafg_update_time = ktime_get_boottime();
+	WRITE_ONCE(gm->algo.active, false);
+	mutex_unlock(&fgr_lock);
+	mutex_unlock(&fgr_switch_lock);
+}
+
+/* fuelgauged sends its version first thing after it starts */
+void battery_algo_daemon_started(struct mtk_battery *gm)
+{
+	mutex_lock(&fgr_switch_lock);
+	if (!gm->algo.active)
+		smp_store_release(&fgr_daemon_shut_out, false); /* see _enter() */
+	mutex_unlock(&fgr_switch_lock);
+}
+
+/* Around a write of the daemon's; false: it must not happen */
+bool battery_algo_daemon_enter(void)
+{
+	down_read(&fgr_daemon_sem);
+	/* pairs with battery_algo_daemon_started() */
+	if (!smp_load_acquire(&fgr_daemon_shut_out))
+		return true;
+	up_read(&fgr_daemon_sem);
+	return false;
+}
+
+void battery_algo_daemon_exit(void)
+{
+	up_read(&fgr_daemon_sem);
+}

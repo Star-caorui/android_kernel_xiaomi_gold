@@ -254,7 +254,7 @@ struct mtk_battery *get_mtk_battery(void)
 
 bool is_algo_active(struct mtk_battery *gm)
 {
-	return gm->algo.active;
+	return READ_ONCE(gm->algo.active);
 }
 
 int fgauge_get_profile_id(struct mtk_battery *gm)
@@ -3741,8 +3741,7 @@ int battery_init(struct platform_device *pdev)
 	if (ret == 0 && b_recovery_mode == 0)
 		bm_err(gm, "[%s]: daemon mode DONE\n", __func__);
 	else {
-		gm->algo.active = true;
-		battery_algo_init(gm);
+		battery_algo_start(gm, false);
 		bm_err(gm, "[%s]: enable Kernel mode Gauge\n", __func__);
 	}
 

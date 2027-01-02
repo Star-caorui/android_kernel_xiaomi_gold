@@ -1527,7 +1527,11 @@ extern void reload_battery_zcv_table(struct mtk_battery *gm, int select_zcv);
 /*mtk_battery.c end */
 
 /* mtk_battery_algo.c */
-extern void battery_algo_init(struct mtk_battery *gm);
+extern void battery_algo_start(struct mtk_battery *gm, bool warm);
+extern void battery_algo_stop(struct mtk_battery *gm);
+extern void battery_algo_daemon_started(struct mtk_battery *gm);
+extern bool battery_algo_daemon_enter(void);
+extern void battery_algo_daemon_exit(void);
 extern void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num);
 extern void fg_bat_temp_int_internal(struct mtk_battery *gm);
 /* mtk_battery_algo.c end */

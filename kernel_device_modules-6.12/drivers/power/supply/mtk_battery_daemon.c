@@ -318,8 +318,7 @@ void fg_daemon_send_data(struct mtk_battery *gm,
 					gm->fg_version.custom_table_len !=
 						sizeof(struct fuel_gauge_table_custom_data)) {
 
-					gm->algo.active = true;
-					battery_algo_init(gm);
+					battery_algo_start(gm, true);
 					bm_err(gm, "[%s]: %d %d,%d %d,%d %zu,%d %zu, enable Kernel mode Gauge\n",
 						__func__,
 						gm->fg_version.daemon_cmds, FG_DAEMON_CMD_FROM_USER_NUMBER,
@@ -1832,8 +1831,7 @@ void exec_BAT_EC(struct mtk_battery *gm, int cmd, int param)
 		break;
 	case 805:
 		{
-			gm->algo.active = true;
-			battery_algo_init(gm);
+			battery_algo_start(gm, true);
 			wakeup_fg_algo(gm, FG_INTR_FG_TIME);
 			wakeup_fg_algo(gm, FG_INTR_BAT_INT1_HT);
 			wakeup_fg_algo(gm, FG_INTR_BAT_INT1_LT);
@@ -3039,7 +3037,7 @@ _out:
 }
 
 
-static void mtk_battery_daemon_handler(struct mtk_battery *gm, void *nl_data,
+static void __mtk_battery_daemon_handler(struct mtk_battery *gm, void *nl_data,
 	struct afw_header *ret_msg)
 {
 	struct afw_header *msg;
@@ -4272,6 +4270,8 @@ static void mtk_battery_daemon_handler(struct mtk_battery *gm, void *nl_data,
 	case FG_DAEMON_CMD_SEND_VERSION_CONTROL:
 	{
 		bm_debug(gm, "FG_DAEMON_CMD_SEND_VERSION_CONTROL\n");
+		if (msg->cmd == FG_DAEMON_CMD_SEND_VERSION_CONTROL)
+			battery_algo_daemon_started(gm);
 	}
 	fallthrough;
 	case FG_DAEMON_CMD_SEND_CUSTOM_TABLE:
@@ -5788,6 +5788,75 @@ static int mtk_battery_manager_send(struct mtk_battery *gm, enum manager_cmd cmd
 	}
 
 	return ret;
+}
+
+/* The commands that change what the in-kernel algorithm works with */
+static bool fgd_cmd_writes(unsigned int cmd)
+{
+	switch (cmd) {
+	case FG_DAEMON_CMD_SEND_CUSTOM_TABLE:
+	case FG_DAEMON_CMD_SET_INIT_FLAG:
+	case FG_DAEMON_CMD_FGADC_RESET:
+	case FG_DAEMON_CMD_SET_FG_BAT_INT1_GAP:
+	case FG_DAEMON_CMD_SET_FG_BAT_TMP_GAP:
+	case FG_DAEMON_CMD_SET_FG_BAT_INT2_HT_GAP:
+	case FG_DAEMON_CMD_ENABLE_FG_BAT_INT2_HT:
+	case FG_DAEMON_CMD_SET_FG_BAT_INT2_LT_GAP:
+	case FG_DAEMON_CMD_ENABLE_FG_BAT_INT2_LT:
+	case FG_DAEMON_CMD_SET_SW_OCV:
+	case FG_DAEMON_CMD_SET_IS_FG_INITIALIZED:
+	case FG_DAEMON_CMD_SET_FG_RESET_RTC_STATUS:
+	case FG_DAEMON_CMD_SET_FG_TIME:
+	case FG_DAEMON_CMD_SET_NAG_ZCV:
+	case FG_DAEMON_CMD_SET_NAG_ZCV_EN:
+	case FG_DAEMON_CMD_SET_NAG_C_DLTV:
+	case FG_DAEMON_CMD_SET_ZCV_INTR:
+	case FG_DAEMON_CMD_SET_BATTERY_CYCLE_THRESHOLD:
+	case FG_DAEMON_CMD_SOFF_RESET:
+	case FG_DAEMON_CMD_NCAR_RESET:
+	case FG_DAEMON_CMD_SET_KERNEL_SOC:
+	case FG_DAEMON_CMD_SET_KERNEL_UISOC:
+	case FG_DAEMON_CMD_SET_BAT_PLUGOUT_INTR:
+	case FG_DAEMON_CMD_SET_FG_SHUTDOWN_COND:
+	case FG_DAEMON_CMD_ENABLE_FG_VBAT_L_INT:
+	case FG_DAEMON_CMD_ENABLE_FG_VBAT_H_INT:
+	case FG_DAEMON_CMD_SET_FG_VBAT_L_TH:
+	case FG_DAEMON_CMD_SET_FG_VBAT_H_TH:
+	case FG_DAEMON_CMD_SET_CAR_TUNE_VALUE:
+	case FG_DAEMON_CMD_SET_RTC_UI_SOC:
+	case FG_DAEMON_CMD_SET_CON0_SOC:
+	case FG_DAEMON_CMD_SET_NVRAM_FAIL_STATUS:
+	case FG_DAEMON_CMD_SET_FG_BAT_TMP_C_GAP:
+	case FG_DAEMON_CMD_SET_SOC:
+	case FG_DAEMON_CMD_SET_SAVED_CAR:
+	case FG_DAEMON_CMD_SET_QMAX:
+	case FG_DAEMON_CMD_SET_BAT_CYCLES:
+	case FG_DAEMON_CMD_SET_NCAR:
+	case FG_DAEMON_CMD_SET_CON0_SOFF_VALID:
+	case FG_DAEMON_CMD_SEND_DAEMON_DATA:
+	case FG_DAEMON_CMD_SEND_SD_DATA:
+	case FG_DAEMON_CMD_SET_SELECT_ZCV:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static void mtk_battery_daemon_handler(struct mtk_battery *gm, void *nl_data,
+	struct afw_header *ret_msg)
+{
+	struct afw_header *msg = nl_data;
+
+	if (gm == NULL || !fgd_cmd_writes(msg->cmd)) {
+		__mtk_battery_daemon_handler(gm, nl_data, ret_msg);
+		return;
+	}
+
+	/* the caller answers either way, so the daemon does not hang */
+	if (battery_algo_daemon_enter()) {
+		__mtk_battery_daemon_handler(gm, nl_data, ret_msg);
+		battery_algo_daemon_exit();
+	}
 }
 
 int mtk_battery_daemon_init(struct platform_device *pdev)
