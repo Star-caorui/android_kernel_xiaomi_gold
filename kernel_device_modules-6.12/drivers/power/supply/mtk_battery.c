@@ -3664,6 +3664,57 @@ static int screen_to_cid_notifier_callback(struct notifier_block *nb,
 	return 0;
 }
 
+/*
+ * gold: 0: stock's fuelgauged works out the charge (default), 1: the kernel
+ * does, in mtk_battery_algo.c. Can be changed while running: stop fuelgauged
+ * before writing 1, and start it after writing 0. Recovery has no fuelgauged
+ * and always uses the kernel's.
+ */
+static int fg_algo;
+
+static int fg_algo_set(const char *val, const struct kernel_param *kp)
+{
+	int ret, mode;
+
+	ret = kstrtoint(val, 0, &mode);
+	if (ret)
+		return ret;
+	if (mode != 0 && mode != 1)
+		return -EINVAL;
+
+	WRITE_ONCE(fg_algo, mode);
+	/* pairs with battery_init(), which sets is_probe_done first */
+	smp_mb();
+	if (!gmb || !READ_ONCE(gmb->is_probe_done) || is_recovery_mode(gmb))
+		return 0;
+
+	if (mode)
+		battery_algo_start(gmb, true);
+	else if (is_algo_active(gmb))
+		battery_algo_stop(gmb);
+	bm_err(gmb, "%s %d\n", __func__, mode);
+
+	return 0;
+}
+
+/* What runs, which is not what was asked for in recovery */
+static int fg_algo_get(char *buf, const struct kernel_param *kp)
+{
+	int mode = READ_ONCE(fg_algo);
+
+	if (gmb && READ_ONCE(gmb->is_probe_done))
+		mode = is_algo_active(gmb);
+
+	return sysfs_emit(buf, "%d\n", mode);
+}
+
+static const struct kernel_param_ops fg_algo_ops = {
+	.set = fg_algo_set,
+	.get = fg_algo_get,
+};
+module_param_cb(fg_algo, &fg_algo_ops, &fg_algo, 0644);
+MODULE_PARM_DESC(fg_algo, "0: fuelgauged (default), 1: the in-kernel algorithm");
+
 int battery_init(struct platform_device *pdev)
 {
 	int ret = 0, daemon_ret;
@@ -3739,8 +3790,9 @@ int battery_init(struct platform_device *pdev)
 		bm_err(gm, "%s registe disp_notifier failed\n", __func__);
 
 	gm->is_probe_done = true;
+	smp_mb();	/* pairs with fg_algo_set() */
 
-	if (daemon_ret == 0 && b_recovery_mode == 0)
+	if (daemon_ret == 0 && b_recovery_mode == 0 && !READ_ONCE(fg_algo))
 		bm_err(gm, "[%s]: daemon mode DONE\n", __func__);
 	else {
 		battery_algo_start(gm, false);
